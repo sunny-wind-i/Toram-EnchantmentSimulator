@@ -138,13 +138,6 @@ body.pt-shot {
     border-bottom: 1px solid #cfe2f7;
 }
 
-.pt-group-count {
-    margin-left: 6px;
-    font-size: 12px;
-    font-weight: 400;
-    color: #7d93a8;
-}
-
 /* 数据行斑马纹（由 JS 逐行加 class，避免分组行打乱 nth-child 计数） */
 .pt-row-alt td {
     background-color: #f7fbff;

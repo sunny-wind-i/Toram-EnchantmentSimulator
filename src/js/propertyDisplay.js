@@ -141,10 +141,8 @@ function updateTable() {
     groups.forEach((group) => {
         // 分组标题行
         const groupRow = createElement('tr', 'pt-group-row');
-        const groupCell = createElement('td');
+        const groupCell = createElement('td', null, group.typeName);
         groupCell.colSpan = COLUMNS.length;
-        groupCell.appendChild(createElement('span', null, group.typeName));
-        groupCell.appendChild(createElement('span', 'pt-group-count', `（${group.properties.length} 项）`));
         groupRow.appendChild(groupCell);
         tbody.appendChild(groupRow);
 
