@@ -31,9 +31,6 @@ function initializeApp() {
 
         console.log('开始初始化附魔模拟器');
 
-        // 标记已初始化
-        window.enchantSimulatorInitialized = true;
-
         // 更严格的 MediaWiki 环境检测
         const isMediaWikiEnvironment = typeof mw !== 'undefined' &&
             mw !== null &&
@@ -63,6 +60,10 @@ function initializeApp() {
         // 更新附魔选择器
         updateEnchantmentSelector();
 
+        // 全部初始化成功之后才标记，否则一旦中途失败，
+        // 后面四个入口（DOMContentLoaded / mw.hook / jQuery ready / 公共函数）都会以为已完成而不再重试
+        window.enchantSimulatorInitialized = true;
+
         console.log('附魔模拟器初始化完成', enchantRecord);
     } catch (error) {
         console.error('初始化附魔模拟器时出错:', error);
@@ -75,6 +76,9 @@ function initializeApp() {
             updateBasicInfoDisplay();
             updateTableHeader();
             updateEnchantmentSelector();
+
+            // 备用路径也走通后才标记已初始化
+            window.enchantSimulatorInitialized = true;
         } catch (fallbackError) {
             console.error('备用初始化也失败了:', fallbackError);
         }
@@ -137,13 +141,16 @@ function initializeEnchantRecord() {
     // 如果有存储的附魔列表，加载当前选中的附魔
     if (enchantmentList.length > 0) {
         // 获取上次选中的附魔索引
+        // localStorage 里可能存着非数字（旧数据/被手动改过），parseInt 会得到 NaN，
+        // 而 Math.max(0, Math.min(NaN, n)) 的结果仍是 NaN —— 那样下面按索引取附魔就会抛错
         const lastSelectedIndex = localStorage.getItem('toram_enchant_last_selected');
-        currentEnchantmentIndex = lastSelectedIndex !== null ? parseInt(lastSelectedIndex) : 0;
+        const parsedLastSelectedIndex = lastSelectedIndex !== null ? parseInt(lastSelectedIndex, 10) : 0;
+        currentEnchantmentIndex = Number.isFinite(parsedLastSelectedIndex) ? parsedLastSelectedIndex : 0;
         currentEnchantmentIndex = Math.max(0, Math.min(currentEnchantmentIndex, enchantmentList.length - 1));
 
         // 加载选中的附魔
-        const savedData = enchantmentList[currentEnchantmentIndex].data;
         try {
+            const savedData = enchantmentList[currentEnchantmentIndex].data;
             enchantRecord = new EnchantRecord({});
             enchantRecord.importCustomData(savedData);
             // 更新选中属性
@@ -427,7 +434,9 @@ function deleteCurrentEnchantment() {
 
 // 切换到指定附魔
 function switchToEnchantment(index) {
-    if (index < 0 || index >= enchantmentList.length) {
+    // 非整数索引必须挡住：NaN 与任何数比较都是 false，只写范围判断拦不住，
+    // 会让 currentEnchantmentIndex 变成 NaN 并被写进 localStorage
+    if (!Number.isInteger(index) || index < 0 || index >= enchantmentList.length) {
         return;
     }
 
@@ -485,11 +494,8 @@ function updateEnchantmentSelector() {
         selector.appendChild(option);
     });
 
-    // 移除旧的事件监听器并绑定新的事件监听器
-    selector.onchange = function () {
-        const newIndex = parseInt(this.value);
-        switchToEnchantment(newIndex);
-    };
+    // 事件监听由 bindEvents 里的 bindEvent('enchantmentSelector', 'change', onEnchantmentSelectorChange) 负责，
+    // 这里不能再挂 selector.onchange —— 两个监听器会让每次切换各跑一遍 switchToEnchantment（重复载入 + 重复重绘）
 
     // 确保选中当前附魔
     selector.value = currentEnchantmentIndex;
@@ -1232,6 +1238,17 @@ function fillImportPreview(parseResult) {
 }
 
 /**
+ * 读取输入框里的整数，读不到合法数字时用默认值
+ * 不能用 parseInt(v) || 默认值 —— 那把合法的 0 也当成“读不到”（铁砧等级、熟练度、理解技能都可以是 0）
+ * 也不能用 ?? —— parseInt('') 得到的是 NaN 而不是 null/undefined，?? 拦不住
+ */
+function readIntegerInput(elementId, defaultValue) {
+    const element = document.getElementById(elementId);
+    const parsed = element ? parseInt(element.value, 10) : NaN;
+    return Number.isFinite(parsed) ? parsed : defaultValue;
+}
+
+/**
  * 绑定导入预览中的实时更新事件
  * 当用户修改任何参数时，实时重新生成附魔结果预览
  */
@@ -1255,9 +1272,11 @@ function bindImportPreviewEvents() {
     ];
 
     // 为每个字段绑定input和change事件
+    // 本函数每次解析数据后都会被调用，同一个元素只能绑定一次，
+    // 否则监听器会不断累积（每解析一次就多挂 2 个，改一次参数就重复跑多遍预览计算）
     previewFieldIds.forEach(fieldId => {
         const element = document.getElementById(fieldId);
-        if (element) {
+        if (element && !element._previewBound) {
             // 使用input事件实现实时更新（每次按键都触发）
             element.addEventListener('input', function () {
                 updateImportPreviewResult();
@@ -1266,6 +1285,7 @@ function bindImportPreviewEvents() {
             element.addEventListener('change', function () {
                 updateImportPreviewResult();
             });
+            element._previewBound = true;
         }
     });
 }
@@ -1285,20 +1305,20 @@ function updateImportPreviewResult() {
     try {
         // 获取预览中用户修改后的值
         const equipmentType = document.getElementById('importPreviewEquipmentType').value;
-        const playerLevel = parseInt(document.getElementById('importPreviewPlayerLevel').value) || GameDefaults.PLAYER_LEVEL;
-        const equipmentPotential = parseInt(document.getElementById('importPreviewEquipmentPotential').value) || GameDefaults.EQUIPMENT_POTENTIAL;
-        const baseEquipmentPotential = parseInt(document.getElementById('importPreviewBasePotential').value) || GameDefaults.BASE_EQUIPMENT_POTENTIAL;
-        const smithingLevel = parseInt(document.getElementById('importPreviewSmithingLevel').value) || GameDefaults.SMITHING_LEVEL;
-        const anvilLevel = parseInt(document.getElementById('importPreviewAnvilLevel').value) || GameDefaults.ANVIL_LEVEL;
-        const masterEnhancement2Level = parseInt(document.getElementById('importPreviewMasterEnhancement2Level').value) || GameDefaults.MASTER_ENHANCEMENT_2_LEVEL;
+        const playerLevel = readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL);
+        const equipmentPotential = readIntegerInput('importPreviewEquipmentPotential', GameDefaults.EQUIPMENT_POTENTIAL);
+        const baseEquipmentPotential = readIntegerInput('importPreviewBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL);
+        const smithingLevel = readIntegerInput('importPreviewSmithingLevel', GameDefaults.SMITHING_LEVEL);
+        const anvilLevel = readIntegerInput('importPreviewAnvilLevel', GameDefaults.ANVIL_LEVEL);
+        const masterEnhancement2Level = readIntegerInput('importPreviewMasterEnhancement2Level', GameDefaults.MASTER_ENHANCEMENT_2_LEVEL);
 
         const understandingSkills = {
-            metal: parseInt(document.getElementById('importPreviewUnderstandingMetal').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            cloth: parseInt(document.getElementById('importPreviewUnderstandingCloth').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            beast: parseInt(document.getElementById('importPreviewUnderstandingBeast').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            wood: parseInt(document.getElementById('importPreviewUnderstandingWood').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            medicine: parseInt(document.getElementById('importPreviewUnderstandingMedicine').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            mana: parseInt(document.getElementById('importPreviewUnderstandingMana').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL
+            metal: readIntegerInput('importPreviewUnderstandingMetal', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+            cloth: readIntegerInput('importPreviewUnderstandingCloth', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+            beast: readIntegerInput('importPreviewUnderstandingBeast', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+            wood: readIntegerInput('importPreviewUnderstandingWood', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+            medicine: readIntegerInput('importPreviewUnderstandingMedicine', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+            mana: readIntegerInput('importPreviewUnderstandingMana', GameDefaults.UNDERSTANDING_SKILL_LEVEL)
         };
 
         // 从已解析的记录中获取步骤数据和选中属性
@@ -1493,57 +1513,45 @@ function executeImport() {
         return;
     }
     const equipmentType = document.getElementById('importPreviewEquipmentType').value;
-    const playerLevel = parseInt(document.getElementById('importPreviewPlayerLevel').value) || GameDefaults.PLAYER_LEVEL;
-    const equipmentPotential = parseInt(document.getElementById('importPreviewEquipmentPotential').value) || GameDefaults.EQUIPMENT_POTENTIAL;
-    const baseEquipmentPotential = parseInt(document.getElementById('importPreviewBasePotential').value) || GameDefaults.BASE_EQUIPMENT_POTENTIAL;
-    const smithingLevel = parseInt(document.getElementById('importPreviewSmithingLevel').value) || GameDefaults.SMITHING_LEVEL;
-    const anvilLevel = parseInt(document.getElementById('importPreviewAnvilLevel').value) || GameDefaults.ANVIL_LEVEL;
-    const masterEnhancement2Level = parseInt(document.getElementById('importPreviewMasterEnhancement2Level').value) || GameDefaults.MASTER_ENHANCEMENT_2_LEVEL;
+    const playerLevel = readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL);
+    const equipmentPotential = readIntegerInput('importPreviewEquipmentPotential', GameDefaults.EQUIPMENT_POTENTIAL);
+    const baseEquipmentPotential = readIntegerInput('importPreviewBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL);
+    const smithingLevel = readIntegerInput('importPreviewSmithingLevel', GameDefaults.SMITHING_LEVEL);
+    const anvilLevel = readIntegerInput('importPreviewAnvilLevel', GameDefaults.ANVIL_LEVEL);
+    const masterEnhancement2Level = readIntegerInput('importPreviewMasterEnhancement2Level', GameDefaults.MASTER_ENHANCEMENT_2_LEVEL);
 
     const understandingSkills = {
-        metal: parseInt(document.getElementById('importPreviewUnderstandingMetal').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-        cloth: parseInt(document.getElementById('importPreviewUnderstandingCloth').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-        beast: parseInt(document.getElementById('importPreviewUnderstandingBeast').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-        wood: parseInt(document.getElementById('importPreviewUnderstandingWood').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-        medicine: parseInt(document.getElementById('importPreviewUnderstandingMedicine').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-        mana: parseInt(document.getElementById('importPreviewUnderstandingMana').value) ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL
+        metal: readIntegerInput('importPreviewUnderstandingMetal', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+        cloth: readIntegerInput('importPreviewUnderstandingCloth', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+        beast: readIntegerInput('importPreviewUnderstandingBeast', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+        wood: readIntegerInput('importPreviewUnderstandingWood', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+        medicine: readIntegerInput('importPreviewUnderstandingMedicine', GameDefaults.UNDERSTANDING_SKILL_LEVEL),
+        mana: readIntegerInput('importPreviewUnderstandingMana', GameDefaults.UNDERSTANDING_SKILL_LEVEL)
     };
 
     try {
-        let newRecord;
+        // 三种解析方式（原本格式 / 布偶JSON / 附魔公式文本）拿到的都是同一个解析记录，
+        // 预览里改过的基础配置对它们一视同仁：一律覆盖 + 重新计算。
+        // （原本格式分支以前漏了这一步，导致预览中改的等级/潜力/技能被忽略）
+        const newRecord = parsedData.parseResult.record;
 
-        if (parsedData.parseResult.method === 'original' && parsedData.parseResult.record) {
-            // 原本方法：直接使用解析出的记录
-            newRecord = parsedData.parseResult.record;
-        } else if (parsedData.parseResult.method === 'cyteria' && parsedData.parseResult.record) {
-            // 布偶JSON方法：使用解析出的记录，但覆盖基础配置（用户可能在预览中修改了）
-            newRecord = parsedData.parseResult.record;
-            // 覆盖用户在预览中修改的配置
-            newRecord.setEquipmentType(equipmentType === 'weapon' ? EquipmentType.EQUIPMENT_TYPE_WEAPON : EquipmentType.EQUIPMENT_TYPE_ARMOR);
-            newRecord.playerLevel = playerLevel;
-            newRecord.equipmentPotential = equipmentPotential;
-            newRecord.baseEquipmentPotential = baseEquipmentPotential;
-            newRecord.smithingLevel = smithingLevel;
-            newRecord.anvilLevel = anvilLevel;
-            newRecord.masterEnhancement2Level = masterEnhancement2Level;
-            newRecord.understandingSkills = { ...understandingSkills };
-            // 重新计算所有步骤
-            newRecord._recalculateAllSteps();
-        } else {
-            // 其他方法（如附魔公式文本）：使用解析出的记录，但覆盖基础配置（用户可能在预览中修改了）
-            newRecord = parsedData.parseResult.record;
-            // 覆盖用户在预览中修改的配置
-            newRecord.setEquipmentType(equipmentType === 'weapon' ? EquipmentType.EQUIPMENT_TYPE_WEAPON : EquipmentType.EQUIPMENT_TYPE_ARMOR);
-            newRecord.playerLevel = playerLevel;
-            newRecord.equipmentPotential = equipmentPotential;
-            newRecord.baseEquipmentPotential = baseEquipmentPotential;
-            newRecord.smithingLevel = smithingLevel;
-            newRecord.anvilLevel = anvilLevel;
-            newRecord.masterEnhancement2Level = masterEnhancement2Level;
-            newRecord.understandingSkills = { ...understandingSkills };
-            // 重新计算所有步骤
-            newRecord._recalculateAllSteps();
+        if (!newRecord) {
+            alert('导入失败: 解析结果中没有可用的附魔记录');
+            return;
         }
+
+        // 覆盖用户在预览中修改的配置
+        newRecord.setEquipmentType(equipmentType === 'weapon' ? EquipmentType.EQUIPMENT_TYPE_WEAPON : EquipmentType.EQUIPMENT_TYPE_ARMOR);
+        newRecord.playerLevel = playerLevel;
+        newRecord.equipmentPotential = equipmentPotential;
+        newRecord.baseEquipmentPotential = baseEquipmentPotential;
+        newRecord.smithingLevel = smithingLevel;
+        newRecord.anvilLevel = anvilLevel;
+        newRecord.masterEnhancement2Level = masterEnhancement2Level;
+        newRecord.understandingSkills = { ...understandingSkills };
+
+        // 重新计算所有步骤
+        newRecord._recalculateAllSteps();
 
         // 设置名称
         newRecord.setName(finalName);
@@ -1902,8 +1910,18 @@ function bindSelectorEvent(selector, eventType, handler) {
     el.addEventListener(eventType, handler);
 }
 
+// 事件是否已完整绑定过（初始化失败重试时用来避免重复绑定同一批监听器）
+let eventsBound = false;
+
 // 绑定事件
 function bindEvents() {
+    // 已完整绑定过就直接跳过：初始化中途失败会触发重试，
+    // 没有这个判断的话每重试一次，所有按钮/输入框就多挂一份监听器
+    if (eventsBound) {
+        console.log('事件已绑定，跳过重复绑定');
+        return;
+    }
+
     // 基础信息事件 (桌面端)
     bindEvent('equipmentType', 'change', onEquipmentTypeChange);
     bindEvent('playerLevel', 'change', onPlayerLevelChange);
@@ -2249,6 +2267,8 @@ function bindEvents() {
     bindEvent('copyResultBtn', 'click', copyResult);
     bindEvent('includeExportData', 'change', updateResultDisplay);
 
+    // 全部绑定完毕，标记一下（中途抛错时不会走到这里，下次重试会重新补绑）
+    eventsBound = true;
 }
 
 // 属性别名映射（用于搜索过滤）
@@ -2412,7 +2432,10 @@ function searchProperties(query) {
     // 2. 通过别名映射匹配
     for (const [alias, props] of Object.entries(propertyAliasMap)) {
         matchQueries.forEach(q => {
-            if (alias.includes(q) || q.includes(alias)) {
+            // alias.includes(q)：查询是别名的子串（输入 "cd" 命中别名 "cd"）
+            // q.includes(alias)：查询里包含完整别名（输入 "暴击伤害" 命中别名 "暴击"）
+            //   反向匹配要求别名至少 2 个字符，否则单字符别名（如 "c"）会命中任意含该字母的查询
+            if (alias.includes(q) || (alias.length >= 2 && q.includes(alias))) {
                 props.forEach(prop => matchedIds.add(prop.id));
             }
         });
@@ -2546,7 +2569,11 @@ function loadPropertyCompactList() {
 
             // 点击整个项切换复选框
             item.addEventListener('click', function (e) {
+                // 点在复选框本身：交给浏览器原生切换（避免二次切换抵消）
                 if (e.target === checkbox || e.target.tagName === 'INPUT') return;
+                // 点在 label 内：label 已用 htmlFor 关联复选框，浏览器原生会转发一次 click 到复选框，
+                // 这里若再手动切换就会“原生 + 手动”互相抵消，表现为点属性名选不上
+                if (e.target.closest('label')) return;
                 checkbox.checked = !checkbox.checked;
                 const event = new Event('change', { bubbles: true });
                 checkbox.dispatchEvent(event);
@@ -2612,12 +2639,22 @@ function updateTableHeader() {
     });
 }
 
+// 打开属性选择弹窗时的已选属性快照
+// 弹窗内的勾选/取消会即时改写 selectedProperties 与 enchantRecord.selectedProperties，
+// 但表格的列（表头/表体）只在“确认”时才重建。若不确认直接关闭弹窗，
+// 就会出现“列还是旧的、已选属性已经变了”的分叉（之后再加步骤就会列错位），
+// 所以关闭弹窗时需要回滚到打开弹窗时的快照。
+let propertySelectionSnapshot = null;
+
 // 显示属性选择弹窗
 function showPropertySelection() {
     // 初始化别名映射（如果尚未初始化）
     if (Object.keys(propertyAliasMap).length === 0) {
         initPropertyAliasMap();
     }
+
+    // 记录打开弹窗时的已选属性，供“未确认直接关闭”时回滚
+    propertySelectionSnapshot = selectedProperties.slice();
 
     // 加载紧凑属性列表
     loadPropertyCompactList();
@@ -2633,14 +2670,25 @@ function showPropertySelection() {
 
 // 关闭属性选择弹窗
 function closePropertySelection() {
+    // 还有快照 = 这次是“未确认直接关闭”（× 按钮 / 点遮罩），回滚到打开弹窗时的选择
+    // 确认路径会先把快照清空，所以确认关闭不会走到回滚
+    if (propertySelectionSnapshot) {
+        selectedProperties = propertySelectionSnapshot.slice();
+        propertySelectionSnapshot = null;
+        if (enchantRecord) {
+            enchantRecord.setSelectedProperties(selectedProperties);
+        }
+        updateSelectedPropertiesDisplay();
+    }
+
     document.getElementById('propertySelectionModal').classList.add('hidden');
 }
 
 // 恢复之前的选择状态
 function restorePreviousSelections() {
-    // 为已选择的属性勾选复选框
+    // 为已选择的属性勾选复选框（紧凑列表里复选框的 id 是 cprop_<属性id>）
     selectedProperties.forEach(property => {
-        const checkbox = document.querySelector(`#prop_${property.id}`);
+        const checkbox = document.querySelector(`#cprop_${property.id}`);
         if (checkbox) {
             checkbox.checked = true;
         }
@@ -2699,6 +2747,9 @@ function confirmProperties() {
 
     // 保存到本地存储
     saveCurrentEnchantment();
+
+    // 选择已确认：清掉打开弹窗时的快照，避免关闭弹窗时被回滚
+    propertySelectionSnapshot = null;
 
     // 关闭弹窗
     closePropertySelection();
@@ -3754,6 +3805,7 @@ function updateTableContent() {
     tbody.appendChild(addRow);
 
     // 恢复选中状态
+    let selectionRestored = false;
     if (selectedCellInfo && selectedCellInfo.stepIndex !== undefined) {
         const cells = tbody.querySelectorAll('td');
         cells.forEach(cell => {
@@ -3764,8 +3816,16 @@ function updateTableContent() {
                     (cell.dataset.columnType === selectedCellInfo.columnType && !selectedCellInfo.propertyId))) {
                 cell.classList.add('selected');
                 selectedCell = cell;
+                selectionRestored = true;
             }
         });
+    }
+
+    // 表格已重建但找不到对应单元格（步骤被删除、属性列被移除、步骤被折叠等）：
+    // 必须清空 selectedCell，否则它仍指向已被移除的旧 DOM 节点，
+    // 后续“删除/上移/下移/复制/粘贴步骤”会读到过期的 stepIndex，操作到错误的步骤上
+    if (!selectionRestored) {
+        selectedCell = null;
     }
 }
 
@@ -4232,23 +4292,24 @@ function saveConfig() {
         understandingSkills: { ...enchantRecord.understandingSkills }
     };
 
-    enchantRecord.baseEquipmentPotential = parseInt(document.getElementById('baseEquipmentPotential').value);
+    // 下面统一用 readIntegerInput(输入框id, 当前值) 读取：输入框被清空或填了非数字时保留原值。
+    // 不能直接 parseInt —— Math.max(0, Math.min(40, NaN)) 的结果还是 NaN，
+    // 把 NaN 写进配置会让之后所有潜力、耗材计算全变 NaN
+    enchantRecord.baseEquipmentPotential = readIntegerInput('baseEquipmentPotential', enchantRecord.baseEquipmentPotential);
 
     // 铁砧技能等级范围校验：0-40
-    const anvilLevelInput = parseInt(document.getElementById('anvilLevel').value);
-    enchantRecord.anvilLevel = Math.max(0, Math.min(40, anvilLevelInput));
+    enchantRecord.anvilLevel = Math.max(0, Math.min(40, readIntegerInput('anvilLevel', enchantRecord.anvilLevel)));
 
     // 大师II等级范围校验：0-10
-    const masterEnhancement2LevelInput = parseInt(document.getElementById('masterEnhancement2Level').value);
-    enchantRecord.masterEnhancement2Level = Math.max(0, Math.min(10, masterEnhancement2LevelInput));
+    enchantRecord.masterEnhancement2Level = Math.max(0, Math.min(10, readIntegerInput('masterEnhancement2Level', enchantRecord.masterEnhancement2Level)));
 
     // 理解技能等级范围校验：0-10（假设最大值也是10）
-    enchantRecord.understandingSkills.metal = Math.max(0, Math.min(10, parseInt(document.getElementById('understandingMetal').value)));
-    enchantRecord.understandingSkills.cloth = Math.max(0, Math.min(10, parseInt(document.getElementById('understandingCloth').value)));
-    enchantRecord.understandingSkills.beast = Math.max(0, Math.min(10, parseInt(document.getElementById('understandingBeast').value)));
-    enchantRecord.understandingSkills.wood = Math.max(0, Math.min(10, parseInt(document.getElementById('understandingWood').value)));
-    enchantRecord.understandingSkills.medicine = Math.max(0, Math.min(10, parseInt(document.getElementById('understandingMedicine').value)));
-    enchantRecord.understandingSkills.mana = Math.max(0, Math.min(10, parseInt(document.getElementById('understandingMana').value)));
+    enchantRecord.understandingSkills.metal = Math.max(0, Math.min(10, readIntegerInput('understandingMetal', enchantRecord.understandingSkills.metal)));
+    enchantRecord.understandingSkills.cloth = Math.max(0, Math.min(10, readIntegerInput('understandingCloth', enchantRecord.understandingSkills.cloth)));
+    enchantRecord.understandingSkills.beast = Math.max(0, Math.min(10, readIntegerInput('understandingBeast', enchantRecord.understandingSkills.beast)));
+    enchantRecord.understandingSkills.wood = Math.max(0, Math.min(10, readIntegerInput('understandingWood', enchantRecord.understandingSkills.wood)));
+    enchantRecord.understandingSkills.medicine = Math.max(0, Math.min(10, readIntegerInput('understandingMedicine', enchantRecord.understandingSkills.medicine)));
+    enchantRecord.understandingSkills.mana = Math.max(0, Math.min(10, readIntegerInput('understandingMana', enchantRecord.understandingSkills.mana)));
 
     // 检查配置是否发生变化
     const configChanged =
@@ -5180,6 +5241,7 @@ function addStepAbove() {
 
     // 重新添加所有步骤以触发重新计算
     const stepsData = steps.map(step => ({
+        isIgnored: step.isIgnored, // 保留步骤的忽略状态（与 addStepBelow 保持一致）
         enchantments: step.enchantments.map(enchant => ({
             property: enchant.property,
             value: enchant.value
@@ -5824,6 +5886,13 @@ function closeEditPropertyModal() {
 
 // 设置最小值
 function setMinValue() {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueInput = document.getElementById('propertyValueInput');
     const valueSlider = document.getElementById('propertyValueSlider');
     const propertyId = selectedCell.dataset.propertyId;
@@ -5869,6 +5938,13 @@ function setMinValue() {
 
 // 减少值
 function decreaseValue() {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueInput = document.getElementById('propertyValueInput');
     const valueSlider = document.getElementById('propertyValueSlider');
     const propertyId = selectedCell.dataset.propertyId;
@@ -5926,6 +6002,13 @@ function decreaseValue() {
 
 // 增加值
 function increaseValue() {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueInput = document.getElementById('propertyValueInput');
     const valueSlider = document.getElementById('propertyValueSlider');
     const propertyId = selectedCell.dataset.propertyId;
@@ -5983,6 +6066,13 @@ function increaseValue() {
 
 // 设置最大值
 function setMaxValue() {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueInput = document.getElementById('propertyValueInput');
     const valueSlider = document.getElementById('propertyValueSlider');
     const propertyId = selectedCell.dataset.propertyId;
@@ -6028,6 +6118,13 @@ function setMaxValue() {
 
 // 删除属性值（还原为上一步结束后的属性值）
 function deleteValue() {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const propertyId = selectedCell.dataset.propertyId;
 
     // 获取当前步骤和属性
@@ -6060,6 +6157,13 @@ function deleteValue() {
 
 // 输入框输入事件处理
 function onPropertyValueInput(event) {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueInput = event.target;
     const valueSlider = document.getElementById('propertyValueSlider');
     const propertyId = selectedCell.dataset.propertyId;
@@ -6072,6 +6176,11 @@ function onPropertyValueInput(event) {
 
     // 获取输入的值
     let targetValue = parseInt(valueInput.value);
+
+    // 输入框被清空（或不是数字）时 parseInt 得到 NaN，而 Math.max(NaN, x) 的结果仍是 NaN，
+    // 会把 NaN 写进步骤数据并落盘。这里什么都不做，保持输入框原样等用户继续输入；
+    // 若用户就此失焦，由 onPropertyValueChanged 把显示恢复为当前生效的目标值。
+    if (!Number.isFinite(targetValue)) return;
 
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, enchantRecord.playerLevel);
@@ -6111,6 +6220,13 @@ function onPropertyValueInput(event) {
 
 // 输入框变化事件处理
 function onPropertyValueChanged(event) {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueInput = event.target;
     const valueSlider = document.getElementById('propertyValueSlider');
     const propertyId = selectedCell.dataset.propertyId;
@@ -6124,6 +6240,23 @@ function onPropertyValueChanged(event) {
     // 获取输入的值
     let targetValue = parseInt(valueInput.value);
 
+    // 获取上一步的属性值（用于显示和计算变化值）
+    let previousStepPropertyValue = 0;
+    if (stepIndex > 0) {
+        const previousStep = enchantRecord.enchantmentSteps[stepIndex - 1];
+        previousStepPropertyValue = previousStep.currentProperties[propertyId] || 0;
+    }
+
+    // 输入框为空（或不是数字）时 parseInt 得到 NaN，而 Math.max(NaN, x) 的结果仍是 NaN，
+    // 会把 NaN 写进步骤数据并落盘。此时不修改数据，只把输入框/滑块显示恢复为当前生效的目标值
+    // （目标值 = 上一步结束值 + 本步变化值）
+    if (!Number.isFinite(targetValue)) {
+        const currentTargetValue = previousStepPropertyValue + (Number.isFinite(enchantment.value) ? enchantment.value : 0);
+        valueInput.value = currentTargetValue;
+        valueSlider.value = currentTargetValue;
+        return;
+    }
+
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, enchantRecord.playerLevel);
     const maxValue = calAttrMaxLimit(property, enchantRecord.playerLevel);
@@ -6135,12 +6268,6 @@ function onPropertyValueChanged(event) {
 
     // 更新实际属性值显示
     const actualValue = attrNumToActualNum(property, targetValue);
-    // 获取上一步的属性值（用于显示和计算变化值）
-    let previousStepPropertyValue = 0;
-    if (stepIndex > 0) {
-        const previousStep = enchantRecord.enchantmentSteps[stepIndex - 1];
-        previousStepPropertyValue = previousStep.currentProperties[propertyId] || 0;
-    }
     const actualPreviousStepValue = attrNumToActualNum(property, previousStepPropertyValue);
     document.getElementById('actualValueDisplay').textContent =
         `${property.nameChsFull}${property.isPercentage ? '(%)' : ''} ${actualPreviousStepValue} → ${actualValue}`;
@@ -6162,6 +6289,13 @@ function onPropertyValueChanged(event) {
 
 // 滑块变化事件处理
 function onPropertyValueSliderChange(event) {
+    // 表格重建后选中单元格可能已经不存在（步骤被折叠/删除、属性列被移除等）→ selectedCell 为 null，
+    // 这里直接关掉编辑弹窗，避免对空引用取 dataset 报错
+    if (!selectedCell) {
+        closeEditPropertyModal();
+        return;
+    }
+
     const valueSlider = event.target;
     const valueInput = document.getElementById('propertyValueInput');
     const propertyId = selectedCell.dataset.propertyId;
@@ -6174,6 +6308,10 @@ function onPropertyValueSliderChange(event) {
 
     // 获取滑块的值
     let targetValue = parseInt(valueSlider.value);
+
+    // 滑块取不到数字时 parseInt 得到 NaN，而 Math.max(NaN, x) 的结果仍是 NaN，
+    // 会把 NaN 写进步骤数据并落盘。这里直接不处理。
+    if (!Number.isFinite(targetValue)) return;
 
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, enchantRecord.playerLevel);

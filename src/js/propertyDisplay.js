@@ -21,7 +21,10 @@ const isShotMode = urlParams.get('shot') === '1';
 const dateParam = urlParams.get('date');
 
 // 玩家等级（默认取 GameDefaults.PLAYER_LEVEL）
-let playerLevel = Number(urlParams.get('level')) || GameDefaults.PLAYER_LEVEL;
+// URL 参数也要求 ≥ 200，和页面上等级输入框的校验保持一致：
+// 否则 ?level=0 / 负数 / 200 以下会算出离谱的属性上下限
+const levelParam = Number(urlParams.get('level'));
+let playerLevel = Number.isFinite(levelParam) && levelParam >= 200 ? Math.floor(levelParam) : GameDefaults.PLAYER_LEVEL;
 
 // 本地日期 yyyy-MM-dd
 function formatToday() {
