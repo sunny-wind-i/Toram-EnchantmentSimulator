@@ -476,8 +476,7 @@ body {
 }
 
 /* 弹窗样式 */
-/* 弹窗容器 */
-/* display 加 !important：B 站 WIKI 环境会加载 Bootstrap 3，其中有 .modal{display:none}，
+/* 下面 .modal 的 display 加 !important：B 站 WIKI 环境会加载 Bootstrap 3，其中有 .modal{display:none}，
    加 !important 后无论两边谁后加载，弹窗的显示/隐藏都由本项目说了算 */
 .modal {
     display: block !important;
