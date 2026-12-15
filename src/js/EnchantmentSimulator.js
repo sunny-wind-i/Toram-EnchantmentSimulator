@@ -2141,7 +2141,8 @@ function bindEvents() {
     // 关闭更多配置弹窗事件
     bindSelectorEvent('#moreConfigModal .close', 'click', closeMoreConfig);
     // 属性选择事件
-    bindEvent('confirmPropertiesBtn', 'click', confirmProperties);
+    // 属性选择是即时生效的，这个按钮（现在显示为"完成"）只是关闭弹窗
+    bindEvent('confirmPropertiesBtn', 'click', closePropertySelection);
     bindSelectorEvent('#propertySelectionModal .close', 'click', closePropertySelection);
 
     // 搜索输入事件（实时过滤）
@@ -2592,7 +2593,7 @@ function loadPropertyCompactList() {
     });
 }
 
-// 属性复选框变化事件
+// 属性复选框变化事件（勾选/取消都是即时生效的，不需要再点确认）
 function onPropertyCheckboxChange(event) {
     const checkbox = event.target;
     const propertyId = checkbox.dataset.propertyId;
@@ -2614,6 +2615,14 @@ function onPropertyCheckboxChange(event) {
             return;
         }
     } else {
+        // 取消勾选：已经有步骤改过这个属性的值时，删掉这一列会把这些值一起清掉 → 先问用户
+        const usedStepCount = countStepsUsingProperty(propertyId);
+        if (usedStepCount > 0 &&
+            !confirm(`有 ${usedStepCount} 个步骤改过「${property.nameChsFull}」的值，取消选择会把这些值清掉，确定吗？`)) {
+            checkbox.checked = true; // 用户反悔：恢复勾选，什么都不改
+            return;
+        }
+
         // 从已选择属性中移除
         const index = selectedProperties.findIndex(p => p.id === propertyId);
         if (index !== -1) {
@@ -2622,6 +2631,9 @@ function onPropertyCheckboxChange(event) {
             enchantRecord.removeSelectedProperty(property);
         }
     }
+
+    // 即时生效：立刻重建表格列与步骤
+    applySelectedProperties();
 
     // 更新已选择属性显示
     updateSelectedPropertiesDisplay();
@@ -2639,13 +2651,6 @@ function updateTableHeader() {
     });
 }
 
-// 打开属性选择弹窗时的已选属性快照
-// 弹窗内的勾选/取消会即时改写 selectedProperties 与 enchantRecord.selectedProperties，
-// 但表格的列（表头/表体）只在“确认”时才重建。若不确认直接关闭弹窗，
-// 就会出现“列还是旧的、已选属性已经变了”的分叉（之后再加步骤就会列错位），
-// 所以关闭弹窗时需要回滚到打开弹窗时的快照。
-let propertySelectionSnapshot = null;
-
 // 显示属性选择弹窗
 function showPropertySelection() {
     // 初始化别名映射（如果尚未初始化）
@@ -2653,8 +2658,12 @@ function showPropertySelection() {
         initPropertyAliasMap();
     }
 
-    // 记录打开弹窗时的已选属性，供“未确认直接关闭”时回滚
-    propertySelectionSnapshot = selectedProperties.slice();
+    // 属性选择现在是"即时生效"的（勾选/取消立刻落到表格列与步骤上），
+    // 所以弹窗底部那个按钮只是"完成"，文案也改一下，免得让人以为还要点它确认
+    const confirmBtn = document.getElementById('confirmPropertiesBtn');
+    if (confirmBtn) {
+        confirmBtn.textContent = '完成';
+    }
 
     // 加载紧凑属性列表
     loadPropertyCompactList();
@@ -2669,18 +2678,8 @@ function showPropertySelection() {
 }
 
 // 关闭属性选择弹窗
+// 注意：勾选/取消是即时生效的，关窗不做任何回滚（取消选择有数据的属性时会先 confirm）
 function closePropertySelection() {
-    // 还有快照 = 这次是“未确认直接关闭”（× 按钮 / 点遮罩），回滚到打开弹窗时的选择
-    // 确认路径会先把快照清空，所以确认关闭不会走到回滚
-    if (propertySelectionSnapshot) {
-        selectedProperties = propertySelectionSnapshot.slice();
-        propertySelectionSnapshot = null;
-        if (enchantRecord) {
-            enchantRecord.setSelectedProperties(selectedProperties);
-        }
-        updateSelectedPropertiesDisplay();
-    }
-
     document.getElementById('propertySelectionModal').classList.add('hidden');
 }
 
@@ -2698,9 +2697,18 @@ function restorePreviousSelections() {
     updateSelectedPropertiesDisplay();
 }
 
-// 确认属性选择
-function confirmProperties() {
-    // 保存当前步骤数据
+// 最近一次"应用"过的属性顺序（拖拽排序后用来判断顺序是否真的变了）
+let appliedPropertyOrder = '';
+
+// 把「已选属性」应用到表格列与步骤上
+// 勾选/取消勾选、拖拽排序都是即时生效的（不需要再点确认），每次改动都走这里
+function applySelectedProperties() {
+    if (!enchantRecord) return;
+
+    // 记下这次应用的属性顺序（拖拽排序靠它判断是否需要重建）
+    appliedPropertyOrder = selectedProperties.map(p => p.id).join(',');
+
+    // 保存当前步骤数据（步骤 id 与忽略状态都要保留 —— 重复步骤的展开状态是按步骤 id 记的）
     const previousSteps = JSON.parse(JSON.stringify(enchantRecord.enchantmentSteps.map(step => ({
         id: step.id,
         isIgnored: step.isIgnored, // 保存忽略状态
@@ -2747,12 +2755,22 @@ function confirmProperties() {
 
     // 保存到本地存储
     saveCurrentEnchantment();
+}
 
-    // 选择已确认：清掉打开弹窗时的快照，避免关闭弹窗时被回滚
-    propertySelectionSnapshot = null;
+// 统计有多少个步骤改过这个属性的值（值不为 0）
+// 取消选择某属性会把这些值一起清掉，所以要先问用户
+function countStepsUsingProperty(propertyId) {
+    if (!enchantRecord) return 0;
+    return enchantRecord.enchantmentSteps.filter(step =>
+        step.enchantments.some(enchant => enchant.property.id === propertyId && enchant.value !== 0)
+    ).length;
+}
 
-    // 关闭弹窗
-    closePropertySelection();
+// 拖拽排序后调用：顺序真的变了才重新应用（拖拽过程中会反复重排，不能每下都重建表格）
+function applyPropertyOrderIfChanged() {
+    const order = selectedProperties.map(p => p.id).join(',');
+    if (order === appliedPropertyOrder) return;
+    applySelectedProperties();
 }
 
 // 拖拽排序状态
@@ -2869,6 +2887,9 @@ function updateSelectedPropertiesDisplay() {
                 // 直接操作数组，无延迟
                 const item = selectedProperties.splice(currentDragSourceIndex, 1)[0];
                 selectedProperties.splice(adjustedTargetIndex, 0, item);
+
+                // 列顺序也是即时生效的（applySelectedProperties 不动标签 DOM，所以拖拽不会被它打断）
+                applyPropertyOrderIfChanged();
 
                 // 更新显示（保持拖拽状态）
                 updateSelectedPropertiesDisplay();
@@ -3007,6 +3028,8 @@ function updateSelectedPropertiesDisplay() {
                     if (adjustedTargetIndex !== currentIdx) {
                         const item = selectedProperties.splice(currentIdx, 1)[0];
                         selectedProperties.splice(adjustedTargetIndex, 0, item);
+                        // 列顺序即时生效
+                        applyPropertyOrderIfChanged();
                         updateSelectedPropertiesDisplay();
 
                         // 恢复拖拽源的拖拽样式
@@ -3064,6 +3087,14 @@ function updateSelectedPropertiesDisplay() {
             if (!removeBtn) return;
             e.stopPropagation();
             const propertyId = removeBtn.dataset.propertyId;
+            const property = propertyManager.getProperty(propertyId);
+
+            // 已经有步骤改过这个属性的值时，删掉这一列会把这些值一起清掉 → 先问用户
+            const usedStepCount = countStepsUsingProperty(propertyId);
+            if (usedStepCount > 0 &&
+                !confirm(`有 ${usedStepCount} 个步骤改过「${property ? property.nameChsFull : propertyId}」的值，取消选择会把这些值清掉，确定吗？`)) {
+                return;
+            }
 
             // 取消对应的复选框选择
             const checkbox = document.querySelector(`#prop_${propertyId}, #cprop_${propertyId}`);
@@ -3075,6 +3106,11 @@ function updateSelectedPropertiesDisplay() {
             const index = selectedProperties.findIndex(p => p.id === propertyId);
             if (index !== -1) {
                 selectedProperties.splice(index, 1);
+                if (property) {
+                    enchantRecord.removeSelectedProperty(property);
+                }
+                // 即时生效：立刻重建表格列与步骤
+                applySelectedProperties();
                 updateSelectedPropertiesDisplay();
             }
         });
