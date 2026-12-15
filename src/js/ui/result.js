@@ -8,11 +8,12 @@ import { state } from '../app/state.js';
 import { attrNumToActualNum } from '../modules/PotentialCalculator.js';
 import EnchantType from '../modules/EnchantType.js';
 import { areStepsEqual } from './table.js';
-import { showMessage } from './dom.js';
+import { showMessage, copyTextToClipboard } from './dom.js';
 
 // 更新成功率显示
 export function updateSuccessRate() {
     const successRateElement = document.getElementById('successRateValue');
+    if (!successRateElement) return;   // 页面里没有这个显示位（DOM 还没就位）→ 跳过
     if (state.enchantRecord.finalSingleSuccessRate !== null) {
         const rate = Math.round(state.enchantRecord.finalSingleSuccessRate);
         if (rate > 999) {
@@ -301,19 +302,14 @@ export function updateResultDisplay() {
 
 export function copyResult() {
     const resultDisplay = document.getElementById('resultDisplay');
+    if (!resultDisplay) {
+        showMessage('找不到结果区');
+        return;
+    }
 
-    // 创建一个临时的textarea元素用于复制
-    const textarea = document.createElement('textarea');
-    textarea.value = resultDisplay.textContent;
-    document.body.appendChild(textarea);
-
-    // 选择并复制文本
-    textarea.select();
-    document.execCommand('copy');
-
-    // 移除临时元素
-    document.body.removeChild(textarea);
-
-    // 提示用户
-    showMessage('结果已复制到剪贴板');
+    // 统一走 copyTextToClipboard（Clipboard API 优先、失败退回 execCommand，并返回真实结果）：
+    // 原来直接用 execCommand 且不看返回值 → 手机上复制失败也会提示"已复制到剪贴板"
+    copyTextToClipboard(resultDisplay.textContent).then(copied => {
+        showMessage(copied ? '结果已复制到剪贴板' : '复制失败，请长按结果区手动选择复制');
+    });
 }

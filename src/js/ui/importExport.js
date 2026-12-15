@@ -13,7 +13,7 @@ import GameDefaults from '../modules/GameDefaults.js';
 import { attrNumToActualNum } from '../modules/PotentialCalculator.js';
 import EnchantType from '../modules/EnchantType.js';
 import { areStepsEqual, groupRepeatedSteps, updateDisplay, updateTableHeader } from './table.js';
-import { showMessage } from './dom.js';
+import { showMessage, copyTextToClipboard } from './dom.js';
 import { saveEnchantmentListToStorage, saveLastSelectedIndexToStorage, updateEnchantmentSelector } from './enchantmentList.js';
 import { updateSelectedPropertiesFromImport } from './propertySelection.js';
 import { updateBasicInfoDisplay } from './basicInfo.js';
@@ -1199,25 +1199,49 @@ export function executeImport() {
  * 导出为原本格式并复制到剪贴板
  */
 export function exportOriginalAndCopy() {
+    let exportedData;
     try {
-        const exportedData = state.enchantRecord.exportCustomData();
-        navigator.clipboard.writeText(exportedData).then(() => {
-            showMessage('导出代码已复制到剪贴板');
-            closeExportModal();
-        }).catch(err => {
-            // 如果复制失败，使用备用方法
-            const textarea = document.createElement('textarea');
-            textarea.value = exportedData;
-            document.body.appendChild(textarea);
-            textarea.select();
-            document.execCommand('copy');
-            document.body.removeChild(textarea);
-            showMessage('导出代码已复制到剪贴板');
-            closeExportModal();
-        });
+        exportedData = state.enchantRecord.exportCustomData();
     } catch (error) {
         alert('导出失败: ' + error.message);
+        return;
     }
+
+    // 复制交给统一的 copyTextToClipboard（内部会先试 Clipboard API，再退回 execCommand，并告诉我们到底成没成）
+    copyTextToClipboard(exportedData).then(copied => {
+        if (copied) {
+            showMessage('导出代码已复制到剪贴板');
+            closeExportModal();
+        } else {
+            // 复制没成功时不要关弹窗，也别谎报成功
+            showMessage('复制失败，请手动复制：可在下方文本框里选中代码');
+            showExportCodeManually(exportedData);
+        }
+    });
+}
+
+/**
+ * 自动复制失败时的兜底：把导出代码放进弹窗里一个可选中的文本框，让用户手动复制
+ * @param {string} exportedData - 导出的代码
+ */
+function showExportCodeManually(exportedData) {
+    const modal = document.getElementById('exportModal');
+    const content = modal ? modal.querySelector('.modal-content') : null;
+    if (!content) return;
+
+    let textarea = document.getElementById('exportCodeFallback');
+    if (!textarea) {
+        textarea = document.createElement('textarea');
+        textarea.id = 'exportCodeFallback';
+        textarea.readOnly = true;
+        textarea.rows = 4;
+        textarea.style.width = '100%';
+        textarea.style.marginTop = '12px';
+        content.appendChild(textarea);
+    }
+    textarea.value = exportedData;
+    textarea.focus();
+    textarea.select();
 }
 
 /**

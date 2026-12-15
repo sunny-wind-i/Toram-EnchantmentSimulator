@@ -4316,3 +4316,173 @@ body {
         padding: 18px 16px;
     }
 }
+
+/* ==========================================================================
+   19. 移动端可用性（触摸目标 / 输入框字号 / 手势 / 工具栏 / 关闭按钮）
+   说明：上面的规则一条没删，这里全部是"后置覆盖"。选择器要跟主题层一样带
+   .EnchantmentSimulatorDiv 前缀、精度也保持一致（甚至更高），否则会被主题层压住。
+   ========================================================================== */
+
+/* ---------- 19.1 手势：双击、长按都交给我们自己的逻辑 ---------- */
+
+/* 点击时不要浏览器默认的蓝灰色高亮块 */
+.EnchantmentSimulatorDiv {
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 关掉"双击放大页面"：双击单元格要打开编辑弹窗，但浏览器会把它当成双击缩放。
+   只对触屏生效，桌面鼠标无副作用（所以这条不加媒体查询、平板也一起受益）。 */
+.EnchantmentSimulatorDiv .table-container,
+.EnchantmentSimulatorDiv .enchant-table th,
+.EnchantmentSimulatorDiv .enchant-table td,
+.EnchantmentSimulatorDiv .toolbar-btn,
+.EnchantmentSimulatorDiv .view-mode-control .control-btn,
+.EnchantmentSimulatorDiv .selected-property-tag,
+.EnchantmentSimulatorDiv .repeat-step-order {
+    touch-action: manipulation;
+}
+
+/* 结果区与输入框里的文字仍然要能选中、复制 */
+.EnchantmentSimulatorDiv .result-display,
+.EnchantmentSimulatorDiv input,
+.EnchantmentSimulatorDiv textarea {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
+}
+
+/* ---------- 19.2 弹窗关闭叉：wiki 上 Bootstrap 3 的 .close 带 opacity:.2 / text-shadow ---------- */
+/* 我们只覆盖了颜色，没声明这两个属性 → 线上关闭叉以 20% 不透明度渲染；
+   触摸设备又不会有 hover 提亮，看起来就像"弹窗没有关闭按钮"。这里补死，有没有 Bootstrap 都一致。 */
+.EnchantmentSimulatorDiv .close {
+    opacity: 1;
+    text-shadow: none;
+    filter: none;
+}
+
+@media (max-width: 768px) {
+    /* ---------- 19.3 输入框字号 16px ---------- */
+    /* iOS Safari 聚焦输入框时，字号 < 16px 会自动放大整个页面（且不会自动缩回）。两个坑：
+       ① 主题层的规则精度更高（比如 .EnchantmentSimulatorDiv .basic-info-group input 是 0,2,1），
+          所以这里必须用同等或更高的精度，并且写在文件最后；
+       ② dist 的 HTML 会被 html-minifier 把冗余的 type="text" 属性删掉（实测拿到的 type 是 null），
+          所以不能只写 input[type="text"] —— 这里用 :not() 排除法把文字类输入框一次性全抓。 */
+    .EnchantmentSimulatorDiv input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+    .EnchantmentSimulatorDiv .basic-info-group input,
+    .EnchantmentSimulatorDiv .config-item input,
+    .EnchantmentSimulatorDiv .property-search-input,
+    .EnchantmentSimulatorDiv .import-name-section input,
+    .EnchantmentSimulatorDiv #propertyValueInput,
+    .EnchantmentSimulatorDiv select,
+    .EnchantmentSimulatorDiv textarea,
+    .EnchantmentSimulatorDiv .basic-info-group select,
+    .EnchantmentSimulatorDiv .import-preview-select,
+    .EnchantmentSimulatorDiv .import-textarea,
+    .EnchantmentSimulatorDiv .repeat-count-controls .value-input,
+    .EnchantmentSimulatorDiv .paste-step-options-modal .paste-options input,
+    .EnchantmentSimulatorDiv #editRepeatedStepsModal .property-value-input {
+        font-size: 16px;
+    }
+    /* ---------- 19.3b 手机上禁选表格文字 + 禁长按系统菜单 ---------- */
+    /* 长按单元格要弹我们自己的操作菜单，但浏览器会同时弹"拷贝/粘贴"气泡和放大镜盖住它。
+       只在窄屏这么做：桌面端保留框选能力（能把表格里的数字选中复制）。 */
+    .EnchantmentSimulatorDiv .table-container,
+    .EnchantmentSimulatorDiv .enchant-table th,
+    .EnchantmentSimulatorDiv .enchant-table td,
+    .EnchantmentSimulatorDiv .toolbar-btn,
+    .EnchantmentSimulatorDiv .view-mode-control .control-btn,
+    .EnchantmentSimulatorDiv .selected-property-tag,
+    .EnchantmentSimulatorDiv .repeat-step-order {
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+    }
+
+    /* ---------- 19.4 触摸目标 ≥ 44px ---------- */
+    .EnchantmentSimulatorDiv .toolbar-btn {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 8px;
+        font-size: 16px;
+    }
+    .EnchantmentSimulatorDiv .view-mode-control .control-btn,
+    .EnchantmentSimulatorDiv .value-btn,
+    .EnchantmentSimulatorDiv #editPropertyModal .value-btn,
+    .EnchantmentSimulatorDiv #editRepeatedStepsModal .repeat-count-controls .value-btn,
+    .EnchantmentSimulatorDiv .quantity-btn,
+    .EnchantmentSimulatorDiv .modal-action-btn,
+    .EnchantmentSimulatorDiv .export-action-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    /* 关闭叉原来是 30×30 贴右上角，手机上很难点中 */
+    .EnchantmentSimulatorDiv .close {
+        width: 44px;
+        height: 44px;
+        right: 8px;
+        top: 8px;
+        font-size: 24px;
+    }
+    /* 属性列表每行整行可点（原来 36px 高）→ 抬到 44px */
+    .EnchantmentSimulatorDiv .compact-property-item {
+        min-height: 44px;
+        padding: 10px;
+        display: flex;
+        align-items: center;
+    }
+    /* 已选属性标签上的 × ：视觉大小不变（18px），用伪元素把可点范围撑到 44×44 */
+    .EnchantmentSimulatorDiv .selected-property-tag .remove-property {
+        position: relative;
+        touch-action: manipulation;
+    }
+    .EnchantmentSimulatorDiv .selected-property-tag .remove-property::after {
+        content: '';
+        position: absolute;
+        top: -13px;
+        right: -13px;
+        bottom: -13px;
+        left: -13px;
+    }
+
+    /* ---------- 19.5 浮动工具栏：单行 + 底部安全区 ---------- */
+    .EnchantmentSimulatorDiv .floating-toolbar {
+        flex-wrap: nowrap;
+        justify-content: space-around;
+        gap: 6px;
+        padding: 8px 8px;
+        /* 全面屏 iPhone 的底部横条会压在贴底按钮上 → 留出安全区（不支持的浏览器回落成 8px） */
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+    /* 成功率在"表格下方控件"里已经有一份（JS 两处都在更新）；工具栏这份在窄屏会把工具栏挤成两行、占掉 1/6 屏 */
+    .EnchantmentSimulatorDiv .floating-toolbar .success-rate-display {
+        display: none;
+    }
+
+    /* ---------- 19.6 属性选择弹窗：别让小屏滚两层 ---------- */
+    /* 原来内层列表固定 400px 自己滚、外层弹窗也滚 → 手机上要滚两层才够到"完成" */
+    .EnchantmentSimulatorDiv .property-compact-list {
+        max-height: none;
+        overflow-y: visible;
+    }
+    /* 简称 / 百分号原来是 11px，手机上偏小 */
+    .EnchantmentSimulatorDiv .compact-property-label .prop-abbr,
+    .EnchantmentSimulatorDiv .compact-property-label .prop-percent,
+    .EnchantmentSimulatorDiv .compact-property-label .prop-double-pot {
+        font-size: 12px;
+    }
+
+    /* ---------- 19.7 恢复"编辑属性值"按钮（✎） ---------- */
+    /* 手机上没有"双击单元格"这个提示，需要一个看得见的入口（操作菜单里也加了一项） */
+    .EnchantmentSimulatorDiv #editPropertyBtn {
+        display: flex;
+    }
+}
+
+@media (max-width: 400px) {
+    /* 320px 宽的机器上 5 个 44px 按钮 + 间距要刚好塞下 */
+    .EnchantmentSimulatorDiv .floating-toolbar {
+        gap: 4px;
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+}

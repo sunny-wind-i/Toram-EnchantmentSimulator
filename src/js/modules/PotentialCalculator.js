@@ -397,11 +397,10 @@ export const calculateDecreasePotentialGain = function (property, preValue, post
  * @param {Object} enchantmentStep - 本步附魔的内容
  * @param {Object} preEnchantmentProperties - 附魔前各属性值状态
  * @param {Object} enchantedProperties - 之前所有附过魔的属性
- * @param {number} preEnchantmentPotential - 附魔前潜力值
  * @param {Object} equipmentType - 装备类型
  * @returns {Object} 包含附魔后潜力值、潜力变化值、倍率和每条属性对潜力值的变化的对象
  */
-export const calPostEnchantmentPotentialChanges = function (enchantmentStep, preEnchantmentProperties, enchantedProperties, preEnchantmentPotential, equipmentType) {
+export const calPostEnchantmentPotentialChanges = function (enchantmentStep, preEnchantmentProperties, enchantedProperties, equipmentType) {
     const propertyChanges = {};
 
     // 获取当前步骤中所有附魔的属性ID

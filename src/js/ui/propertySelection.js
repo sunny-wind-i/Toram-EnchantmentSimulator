@@ -510,6 +510,8 @@ function applyPropertyOrderIfChanged() {
 export function updateSelectedPropertiesDisplay() {
     const selectedCountElement = document.getElementById('selectedCount');
     const selectedPropertiesDisplay = document.getElementById('selectedPropertiesDisplay');
+    // 页面里没有已选属性区（DOM 还没就位）→ 跳过，别抛错把后面的初始化带崩
+    if (!selectedCountElement || !selectedPropertiesDisplay) return;
 
     selectedCountElement.textContent = state.selectedProperties.length;
 

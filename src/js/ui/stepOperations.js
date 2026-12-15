@@ -13,27 +13,12 @@ import { saveCurrentEnchantment } from './enchantmentList.js';
 // 会把页面卡死并写进 localStorage（这个上限只挡"误输入"，正常使用不会碰到）
 const MAX_PASTE_COUNT = 100;
 
-function setQuantity(quantity) {
-    state.currentQuantity = quantity;
-
-    // 更新按钮状态
-    document.querySelectorAll('.quantity-btn').forEach(btn => {
-        btn.classList.remove('active');
-    });
-
-    if (quantity === 1) {
-        document.getElementById('quantity1Btn').classList.add('active');
-    } else if (quantity === 5) {
-        document.getElementById('quantity5Btn').classList.add('active');
-    } else if (quantity === 'max') {
-        document.getElementById('quantityMaxBtn').classList.add('active');
-    }
-}
-
 export function showOperationMenu() {
     // 更新忽略/取消忽略按钮文本
     updateIgnoreButton();
-    document.getElementById('operationMenuModal').classList.remove('hidden');
+    const menu = document.getElementById('operationMenuModal');
+    if (!menu) return;
+    menu.classList.remove('hidden');
 }
 
 export function updateIgnoreButton() {

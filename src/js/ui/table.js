@@ -15,6 +15,7 @@ import { showEditPropertyModal } from './editPropertyModal.js';
 // 更新表格头部
 export function updateTableHeader() {
     const thead = document.querySelector('#enchantTable thead tr');
+    if (!thead) return;   // 页面里没有表格（DOM 还没就位）→ 跳过，别抛错把后面的初始化带崩
     thead.innerHTML = '<th>潜力</th>';
 
     state.selectedProperties.forEach(property => {
@@ -118,12 +119,12 @@ function updateTableContent() {
     }
 
     const tbody = document.querySelector('#enchantTable tbody');
+    if (!tbody) return;   // 页面里没有表格（DOM 还没就位）→ 跳过，别抛错把后面的初始化带崩
     tbody.innerHTML = '';
 
     // 对步骤进行分组，将连续的重复步骤合并
     const groupedSteps = groupRepeatedSteps(state.enchantRecord.enchantmentSteps);
 
-    let displayedIndex = 0; // 用于显示的索引
     let actualIndex = 0; // 实际步骤索引
 
     // 遍历分组后的步骤
@@ -366,7 +367,6 @@ function updateTableContent() {
                     });
 
                     tbody.appendChild(row);
-                    displayedIndex++;
                     actualIndex++; // 增加实际索引
                 });
             } else {
@@ -447,16 +447,8 @@ function updateTableContent() {
                                     cell.textContent = `${sign}${actualValue}`;
                                 }
                             } else {
-                                // 属性值没有变化，检查是否有附魔变化（但最终值相同的情况）
-                                const hasEnchantmentChange = firstStep.enchantments.some(e =>
-                                    e.property.id === property.id && e.value !== 0);
-
-                                if (hasEnchantmentChange) {
-                                    // 有附魔变化但最终值相同，显示0或不显示
-                                    cell.textContent = '';
-                                } else {
-                                    cell.textContent = '';
-                                }
+                                // 属性值没有变化（含"有附魔变化但最终值相同"的情况）→ 什么都不显示
+                                cell.textContent = '';
                             }
                             break;
                         case 'potential':
@@ -587,7 +579,6 @@ function updateTableContent() {
                 });
 
                 tbody.appendChild(row);
-                displayedIndex++;
                 actualIndex += group.steps.length; // 增加实际索引
             }
         } else {
@@ -748,7 +739,6 @@ function updateTableContent() {
                 });
 
                 tbody.appendChild(row);
-                displayedIndex++;
                 actualIndex++; // 增加实际索引
             });
         }
@@ -840,6 +830,9 @@ export function onTableContextMenu(event) {
     const cell = event.target;
     if (cell.tagName !== 'TD') return;
 
+    // "添加新步骤"那一行不是步骤，右键/双击/触摸都不要当成单元格处理
+    if (cell.textContent === '+ 添加新步骤') return;
+
     // 阻止默认右键菜单
     event.preventDefault();
 
@@ -875,6 +868,9 @@ const touchMoveThreshold = 10;
 export function onTableDblClick(event) {
     const cell = event.target;
     if (cell.tagName !== 'TD') return;
+
+    // "添加新步骤"那一行不是步骤，右键/双击/触摸都不要当成单元格处理
+    if (cell.textContent === '+ 添加新步骤') return;
 
     // 检查是否是折叠步骤的单元格
     const row = cell.parentElement;
@@ -917,6 +913,9 @@ export function onTableDblClick(event) {
 export function onTableTouchStart(event) {
     const cell = event.target;
     if (cell.tagName !== 'TD') return;
+
+    // "添加新步骤"那一行不是步骤，右键/双击/触摸都不要当成单元格处理
+    if (cell.textContent === '+ 添加新步骤') return;
 
     // 记录触摸开始位置
     if (event.touches && event.touches.length > 0) {
@@ -989,6 +988,9 @@ export function onTableTouchMove(event) {
 export function onTableTouchEnd(event) {
     const cell = event.target;
     if (cell.tagName !== 'TD') return;
+
+    // "添加新步骤"那一行不是步骤，右键/双击/触摸都不要当成单元格处理
+    if (cell.textContent === '+ 添加新步骤') return;
 
     // 清除长按定时器
     if (state.longPressTimer) {

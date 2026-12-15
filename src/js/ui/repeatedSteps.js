@@ -330,7 +330,8 @@ function updateRepeatedSteps() {
             // 使用 splice 在指定位置插入新步骤
             const steps = state.enchantRecord.enchantmentSteps;
             const newStep = {
-                id: 'step_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+                // 步骤 id 统一走 EnchantRecord 的生成器（时间戳 + 自增序号，同一毫秒也不会撞号）
+                id: state.enchantRecord._generateStepId(),
                 enchantments: newStepData.enchantments.map(enchant => ({
                     property: state.enchantRecord.selectedProperties.find(p => p.id === enchant.propertyId),
                     value: enchant.value

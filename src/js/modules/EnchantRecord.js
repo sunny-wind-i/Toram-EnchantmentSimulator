@@ -13,6 +13,10 @@ import { calAttrMaxLimit, calAttrMinLimit } from './PotentialCalculator.js';
  */
 const PM = new PropertyManager();
 
+// 步骤 ID 的自增序号：同一个页面里所有 EnchantRecord 实例共用，
+// 保证同一毫秒内批量生成步骤也不会撞号（配合 _generateStepId 里的时间戳）
+let stepIdSequence = 0;
+
 export default class EnchantRecord {
     /**
      * 创建一个新的附魔模拟实例
@@ -31,19 +35,11 @@ export default class EnchantRecord {
      * @param {number} [config.understandingSkills.wood=10] - 理解木材技能等级
      * @param {number} [config.understandingSkills.medicine=10] - 理解药品技能等级
      * @param {number} [config.understandingSkills.mana=10] - 理解魔素技能等级
-     * @param {Array} [config.enchantmentSteps=[]] - 附魔步骤数组
      * @param {Array} [config.selectedProperties=[]] - 选中的属性数组，保持选择顺序
-     * @param {Object} [config.finalTotalMaterialCosts] - 最终总材料消耗对象
-     * @param {number} [config.finalTotalMaterialCosts.metal=0] - 金属材料总消耗
-     * @param {number} [config.finalTotalMaterialCosts.cloth=0] - 布料材料总消耗
-     * @param {number} [config.finalTotalMaterialCosts.beast=0] - 兽品材料总消耗
-     * @param {number} [config.finalTotalMaterialCosts.wood=0] - 木材材料总消耗
-     * @param {number} [config.finalTotalMaterialCosts.medicine=0] - 药品材料总消耗
-     * @param {number} [config.finalTotalMaterialCosts.mana=0] - 魔素材料总消耗
-     * @param {number} [config.finalRemainingPotential] - 最终剩余潜力值
-     * @param {number} [config.finalSingleSuccessRate] - 最终单条成功率
-     * @param {number} [config.finalExpectedSuccessRate] - 最终期望成功率
-     * @param {Object} [config.finalProperties] - 最终属性值对象
+     *
+     * 注意：以下字段**不会**从 config 读取，构造时一律重新初始化（想恢复存档请用 importCustomData()）：
+     * enchantmentSteps / finalTotalMaterialCosts / finalRemainingPotential /
+     * finalSingleSuccessRate / finalExpectedSuccessRate / finalProperties
      * @param {string} [config.name="自定义附魔1"] - 附魔名称
      */
     constructor(config = {}) {
@@ -201,7 +197,6 @@ export default class EnchantRecord {
             enchantmentStep,
             previousProperties,
             Object.keys(previousEnchantedProperties).filter(key => previousEnchantedProperties[key]),
-            preEnchantmentPotential,
             this.equipmentType
         );
 
@@ -376,28 +371,13 @@ export default class EnchantRecord {
             }
         }
 
-        // 检查是否同时存在"原属性"和"非原属性"
-        let hasOriginProperty = false;
-        let hasNonOriginProperty = false;
-
-        // 检查是否同时存在原属性（OriginalElement）和非原属性（OtherElement）
+        // 检查是否同时存在"原属性"和"非原属性"（两条属性觉醒）
         let hasOriginalElement = false;
         let hasOtherElement = false;
 
         for (const propId in propertiesWithCurrentStep) {
             const property = PM.properties[propId];
             if (property && propertiesWithCurrentStep[propId] !== 0) {
-                // 判断是否为原属性（属性ID以_0结尾的为原属性）
-                if (propId.endsWith('_0')) {
-                    hasOriginProperty = true;
-                } else {
-                    // 检查是否存在对应的原属性且值不为0
-                    const originPropId = propId.replace(/_[1-9]\d*$/, '_0');
-                    if (PM.properties[originPropId] && propertiesWithCurrentStep[originPropId] !== 0) {
-                        hasNonOriginProperty = true;
-                    }
-                }
-
                 // 检查是否为原属性（OriginalElement）
                 if (propId === 'OriginalElement') {
                     hasOriginalElement = true;
@@ -408,13 +388,6 @@ export default class EnchantRecord {
                     hasOtherElement = true;
                 }
             }
-        }
-
-        // 如果同时存在原属性和非原属性，则步骤无效
-        if (hasOriginProperty && hasNonOriginProperty) {
-            step.isValid = false;
-            step.invalidReason = '同时存在原属性和非原属性';
-            return;
         }
 
         // 如果同时存在原属性（OriginalElement）和非原属性（OtherElement），则步骤无效
@@ -679,8 +652,12 @@ export default class EnchantRecord {
      * @returns {string} 唯一的步骤ID
      */
     _generateStepId() {
-        // 基于时间戳和随机数生成唯一ID
-        return 'step_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        // 时间戳 + 自增序号。原先用的是时间戳 + Math.random()（0~9999）：
+        // 同一毫秒内连续造步骤（导入、批量粘贴、重复步骤）有概率撞号；
+        // 撞号后删/改/忽略只会命中第一个步骤，而且"重复步骤展开状态"按步骤 id 记录会串组。
+        // 序号是模块级的（见文件顶部 stepIdSequence），不同 EnchantRecord 实例也不会撞。
+        stepIdSequence++;
+        return 'step_' + Date.now() + '_' + stepIdSequence;
     }
 
     /**

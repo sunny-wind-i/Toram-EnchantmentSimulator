@@ -9,6 +9,34 @@ import { attrNumToActualNum, calAttrMinLimit, calAttrMaxLimit, actualNumToAttrNu
 import { showMessage } from './dom.js';
 import { updateDisplay } from './table.js';
 import { saveCurrentEnchantment } from './enchantmentList.js';
+import { closeOperationMenu } from './stepOperations.js';
+
+// 往「操作菜单」里插一条「编辑属性值」
+// 为什么用 JS 插而不是写进 HTML：wiki 上的 HTML 是旧版，只有 JS 是最新的；用 JS 插两边都生效。
+// 为什么要有这个入口：桌面端现在只能"双击单元格"打开编辑弹窗（工具条上的 ✎ 按钮被样式藏起来了），
+// 手机上没有"双击"这个直觉提示，操作菜单是最容易被找到的地方（长按单元格 / 点 … 按钮都能打开它）。
+export function setupEditPropertyMenuEntry() {
+    const menuList = document.querySelector('#operationMenuModal ul');
+    if (!menuList) return;   // 页面里没有操作菜单 → 跳过（比如只加载了部分 DOM）
+    if (document.getElementById('editPropertyFromMenu')) return;   // 幂等：重复调用不再插
+
+    const item = document.createElement('li');
+    item.id = 'editPropertyFromMenu';
+    item.textContent = '编辑属性值';
+
+    // 放在「忽略/取消忽略」之前，跟「复制步骤 / 粘贴步骤」挨在一起
+    const ignoreItem = document.getElementById('toggleIgnoreBtn');
+    if (ignoreItem && ignoreItem.parentElement === menuList) {
+        menuList.insertBefore(item, ignoreItem);
+    } else {
+        menuList.appendChild(item);
+    }
+
+    item.addEventListener('click', function () {
+        closeOperationMenu();
+        showEditPropertyModal();
+    });
+}
 
 // 显示属性编辑弹窗
 export function showEditPropertyModal() {

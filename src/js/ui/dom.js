@@ -85,3 +85,41 @@ export function showMessage(message) {
         }, 300);
     }, 3000);
 }
+
+// ==================== 复制到剪贴板 ====================
+
+/**
+ * 把文本复制到剪贴板：优先用 Clipboard API，不可用或被拒绝时退回 execCommand
+ * @param {string} text - 要复制的文本
+ * @returns {Promise<boolean>} true = 确实复制成功；false = 两种方式都没成功（调用方要如实提示用户）
+ */
+export function copyTextToClipboard(text) {
+    // 备用方式：临时 textarea + execCommand('copy')
+    // 注意 execCommand 会返回 false（比如页面被限制），不能无脑当成功
+    const fallback = () => {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');   // 手机上避免聚焦时弹键盘
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-1000px';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        textarea.setSelectionRange(0, text.length);   // iOS Safari 必须这一步才会真的选中
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (e) {
+            ok = false;
+        }
+        document.body.removeChild(textarea);
+        return ok;
+    };
+
+    // navigator.clipboard 在 http 页面 / 老浏览器上是 undefined，直接调 writeText 会同步抛错
+    // （原先就是在这里抛错被外层 catch 接住，导致备用分支永远走不到）
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => fallback());
+    }
+    return Promise.resolve(fallback());
+}

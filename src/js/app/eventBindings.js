@@ -12,7 +12,7 @@ import { closeExportModal, closeImportModal, doExportCyteriaFormat, executeImpor
 import { closePropertySelection, loadPropertyCompactList, restorePreviousSelections, showPropertySelection } from '../ui/propertySelection.js';
 import { onTableClick, onTableContextMenu, onTableDblClick, onTableTouchEnd, onTableTouchMove, onTableTouchStart, switchViewMode } from '../ui/table.js';
 import { addStepAbove, addStepBelow, clearCell, clearStepValues, closeAddStepOptions, closeClearOptions, closeOperationMenu, closePasteStepOptions, copyStep, deleteAllSteps, deleteEmptySteps, deleteStep, onAddStep, onSubtractStep, pasteStepAbove, pasteStepBelow, showAddStepOptions, showClearOptions, showOperationMenu, showPasteStepOptions, toggleIgnoreStep, undoStep } from '../ui/stepOperations.js';
-import { closeEditPropertyModal, decreaseValue, deleteValue, increaseValue, onPropertyValueChanged, onPropertyValueInput, onPropertyValueSliderChange, setMaxValue, setMinValue, showEditPropertyModal } from '../ui/editPropertyModal.js';
+import { closeEditPropertyModal, decreaseValue, deleteValue, increaseValue, onPropertyValueChanged, onPropertyValueInput, onPropertyValueSliderChange, setMaxValue, setMinValue, setupEditPropertyMenuEntry, showEditPropertyModal } from '../ui/editPropertyModal.js';
 import { copyResult, updateResultDisplay } from '../ui/result.js';
 
 // 绑定事件
@@ -376,6 +376,9 @@ export function bindEvents() {
 
     // 导入预览里「理解技能等级」的快捷填充按钮（全部 0 / 全部 10）
     setupImportUnderstandingQuickFill();
+
+    // 操作菜单里补一条「编辑属性值」（手机上没有"双击单元格"这个提示，需要一个看得见的入口）
+    setupEditPropertyMenuEntry();
 
     // 全部绑定完毕，标记一下（中途抛错时不会走到这里，下次重试会重新补绑）
     state.eventsBound = true;

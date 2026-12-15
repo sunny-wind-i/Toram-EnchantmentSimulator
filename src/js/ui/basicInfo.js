@@ -7,6 +7,7 @@
 import { state } from '../app/state.js';
 import EquipmentType from '../modules/EquipmentType.js';
 import GameDefaults from '../modules/GameDefaults.js';
+import { showMessage } from './dom.js';
 import { updateDisplay } from './table.js';
 import { saveCurrentEnchantment, switchToEnchantment, updateEnchantmentSelector } from './enchantmentList.js';
 import { updateResultDisplay } from './result.js';
@@ -23,6 +24,16 @@ export function onEquipmentTypeChange(event) {
     saveCurrentEnchantment(); // 保存到本地存储
 }
 
+// 把某个输入框（含移动端镜像输入框 <id>Mobile）改回指定值。
+// 用在"输入不合法"的时候：以前校验不通过就 return，屏幕上却留着那个没生效的数字，
+// 看起来像"改成功了但没反应"。镜像输入框（equipmentPotentialMobile 等）也要一起改，否则两台设备显示不一致。
+function revertInput(baseId, value) {
+    const input = document.getElementById(baseId);
+    if (input) input.value = value;
+    const mirror = document.getElementById(baseId + 'Mobile');
+    if (mirror) mirror.value = value;
+}
+
 export function onPlayerLevelChange(event) {
     const level = parseInt(event.target.value);
     if (!isNaN(level) && level >= GameDefaults.MIN_PLAYER_LEVEL) {
@@ -30,6 +41,11 @@ export function onPlayerLevelChange(event) {
         state.enchantRecord._recalculateAllSteps();
         updateDisplay();
         saveCurrentEnchantment(); // 保存到本地存储
+    } else {
+        // 输入不合法：把输入框改回当前生效的等级
+        const current = state.enchantRecord.playerLevel;
+        revertInput('playerLevel', current);
+        showMessage(`玩家等级不能小于 ${GameDefaults.MIN_PLAYER_LEVEL}，已还原为 ${current}`);
     }
 }
 
@@ -49,6 +65,11 @@ export function onEquipmentPotentialChange(event) {
         state.enchantRecord._recalculateAllSteps();
         updateDisplay();
         saveCurrentEnchantment(); // 保存到本地存储
+    } else {
+        // 输入不合法：把输入框改回当前生效的潜力值
+        const current = state.enchantRecord.equipmentPotential;
+        revertInput('equipmentPotential', current);
+        showMessage(`装备潜力必须大于 0，已还原为 ${current}`);
     }
 }
 
@@ -59,13 +80,32 @@ export function onSmithingLevelChange(event) {
         state.enchantRecord._recalculateAllSteps();
         updateDisplay();
         saveCurrentEnchantment(); // 保存到本地存储
+    } else {
+        // 输入不合法：把输入框改回当前生效的熟练度
+        const current = state.enchantRecord.smithingLevel;
+        revertInput('smithingLevel', current);
+        showMessage(`锻冶熟练度不能为负数，已还原为 ${current}`);
     }
 }
 
 // 附魔名称更改事件
 export function onEnchantmentNameChange() {
     const newName = document.getElementById('enchantmentName').value.trim() || '未命名附魔';
+
+    // 查重：列表里已经有别的附魔叫这个名字时不允许改名（否则选择器里会出现两个一模一样的选项，分不清谁是谁）。
+    // 导入那条路是"问要不要覆盖"，改名不是覆盖、只是重名 → 这里直接拒绝并还原输入框更安全。
+    const duplicated = state.enchantmentList.some((item, index) =>
+        index !== state.currentEnchantmentIndex && item.name === newName);
+    if (duplicated) {
+        const currentName = state.enchantRecord.getName();
+        revertInput('enchantmentName', currentName);
+        showMessage(`已存在名为「${newName}」的附魔，请换一个名字`);
+        return;
+    }
+
     state.enchantRecord.setName(newName);
+    // 输入框回写：留空时会自动变成"未命名附魔"，让屏幕上显示的就是真正生效的名字
+    revertInput('enchantmentName', newName);
 
     // 更新列表中的名称
     if (state.currentEnchantmentIndex >= 0 && state.currentEnchantmentIndex < state.enchantmentList.length) {
