@@ -492,6 +492,12 @@ body {
     display: none;
 }
 
+/* 通用隐藏工具类 */
+/* B 站 WIKI 环境由 Bootstrap 3 提供 .hidden{display:none!important}，本地 dev 与独立打开构建产物时没有 Bootstrap，故在此补齐 */
+.hidden {
+    display: none !important;
+}
+
 .modal-content {
     background-color: #fff;
     margin: 5% auto;
