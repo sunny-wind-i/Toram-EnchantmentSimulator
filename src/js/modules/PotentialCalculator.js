@@ -70,6 +70,61 @@ export const attrNumToActualNum = function (enchantProperty, num) {
 }
 
 /**
+ * 将外部展示的实际数值反查为内部数据用数值（attrNumToActualNum 的逆运算）
+ * 实际值不是每个整数都可达（例如 体力值上限：阈值内每点 +10，超过阈值后每点 +160），
+ * 遇到不可达的输入值就向零取整，收窄到"不超过它的最大可达内部值"，
+ * 这样换算回实际值后不会大于用户输入的数值。
+ * @param {Object} enchantProperty - 属性配置对象
+ * @param {number} actualNum - 外部展示的实际数值
+ * @returns {number} 内部数据用数值（整数）
+ */
+export const actualNumToAttrNum = function (enchantProperty, actualNum) {
+    // 属性觉醒类型：实际值就是内部值
+    if (enchantProperty.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+        return actualNum
+    }
+    // 伤害减轻类型(不允许负数)：实际值就是内部值
+    else if (enchantProperty.isNegativePossible === false) {
+        return actualNum
+    }
+    // 没有等级增长机制的属性类型：实际值 = 内部值 * preAttenuationIncrement
+    else if (enchantProperty.upperLimitIncreaseInterval === null) {
+        return Math.trunc(actualNum / enchantProperty.preAttenuationIncrement)
+    }
+    // 有等级增长机制的属性类型：分段线性，阈值内每点 preAttenuationIncrement，阈值外每点 postAttenuationIncrement
+    else {
+        const threshold = enchantProperty.attenuationThreshold
+        const preAttenuationIncrement = enchantProperty.preAttenuationIncrement
+        const postAttenuationIncrement = enchantProperty.postAttenuationIncrement
+        // 衰减阈值处对应的实际值（正负对称）
+        const thresholdActual = threshold * preAttenuationIncrement
+
+        // 正数情况
+        if (actualNum >= 0) {
+            // 未超过衰减阈值
+            if (actualNum <= thresholdActual) {
+                return Math.trunc(actualNum / preAttenuationIncrement)
+            }
+            // 超过衰减阈值
+            else {
+                return threshold + Math.trunc((actualNum - thresholdActual) / postAttenuationIncrement)
+            }
+        }
+        // 负数情况（与 attrNumToActualNum 的负数分支一一对应）
+        else {
+            // 未超过衰减阈值(注意负数比较逻辑)
+            if (actualNum >= -thresholdActual) {
+                return Math.trunc(actualNum / preAttenuationIncrement)
+            }
+            // 超过衰减阈值
+            else {
+                return -threshold - Math.trunc((-thresholdActual - actualNum) / postAttenuationIncrement)
+            }
+        }
+    }
+}
+
+/**
  * 计算属性最大值
  * @param {Object} enchantProperty - 属性配置对象
  * @param {Object} enchantProperty.enchantType - 属性类型

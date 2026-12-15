@@ -1,7 +1,7 @@
 import EnchantRecord from './modules/EnchantRecord.js';
 import PropertyManager from './modules/PropertyManager.js';
 import GameDefaults from './modules/GameDefaults.js';
-import { attrNumToActualNum, calAttrMaxLimit, calAttrMinLimit, calDoublePotlAttain } from './modules/PotentialCalculator.js';
+import { attrNumToActualNum, actualNumToAttrNum, calAttrMaxLimit, calAttrMinLimit, calDoublePotlAttain } from './modules/PotentialCalculator.js';
 import EquipmentType from './modules/EquipmentType.js';
 import EnchantType from './modules/EnchantType.js';
 import EnchantProperties from './modules/EnchantProperties.js';
@@ -3302,7 +3302,8 @@ function updateTableContent() {
                                 const enchantment = step.enchantments.find(e => e.property.id === property.id);
                                 // 只有当属性值不为0时才显示
                                 if (enchantment && enchantment.value !== 0) {
-                                    const value = enchantment.value;
+                                    // 显示实际变化值（与结果区口径一致）
+                                    const value = attrNumToActualNum(property, enchantment.value);
                                     // 属性觉醒类型特殊处理
                                     if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
                                         cell.textContent = property.nameChsAbbr;
@@ -3475,7 +3476,8 @@ function updateTableContent() {
                             // 显示属性变化值和重复次数
                             const enchantment = firstStep.enchantments.find(e => e.property.id === property.id);
                             if (enchantment && enchantment.value !== 0) {
-                                const value = enchantment.value;
+                                // 显示实际变化值（与结果区口径一致）
+                                const value = attrNumToActualNum(property, enchantment.value);
                                 cell.textContent = `${value > 0 ? `+${value}` : value.toString()} (×${group.count})`;
                             } else {
                                 cell.textContent = '';
@@ -3673,13 +3675,15 @@ function updateTableContent() {
                             if (step.isIgnored) {
                                 // 对于被忽略的步骤，在属性变化视图下仍然显示变化值，以便用户知道被忽略的值是多少
                                 if (enchantment && enchantment.value !== 0) {
-                                    const value = enchantment.value;
+                                    // 显示实际变化值（与结果区口径一致）
+                                    const value = attrNumToActualNum(property, enchantment.value);
                                     cell.textContent = value > 0 ? `+${value}` : value.toString();
                                 } else {
                                     cell.textContent = '';
                                 }
                             } else if (enchantment && enchantment.value !== 0) {
-                                const value = enchantment.value;
+                                // 显示实际变化值（与结果区口径一致）
+                                const value = attrNumToActualNum(property, enchantment.value);
                                 cell.textContent = value > 0 ? `+${value}` : value.toString();
                             } else {
                                 cell.textContent = '';
@@ -5841,12 +5845,13 @@ function showEditPropertyModal() {
     const property = enchantment.property;
 
     // 设置输入框的值
+    // 口径：滑块、上下限、范围判断这些**实现**都用内部值，给用户**显示**的一律是换算后的实际值
     const valueInput = document.getElementById('propertyValueInput');
     // 从currentProperties中获取对应属性的值作为默认值
     const currentPropertyValue = step.currentProperties[propertyId] || 0;
-    valueInput.value = currentPropertyValue;
+    valueInput.value = attrNumToActualNum(property, currentPropertyValue);
 
-    // 设置滑块的值和范围
+    // 设置滑块的值和范围（滑块内部用内部值，只把标签显示成实际值）
     const valueSlider = document.getElementById('propertyValueSlider');
     valueSlider.value = currentPropertyValue;
 
@@ -5857,9 +5862,9 @@ function showEditPropertyModal() {
     valueSlider.min = minValue;
     valueSlider.max = maxValue;
 
-    // 设置滑块标签
-    document.getElementById('minSliderValue').textContent = minValue;
-    document.getElementById('maxSliderValue').textContent = maxValue;
+    // 设置滑块标签（显示实际值）
+    document.getElementById('minSliderValue').textContent = attrNumToActualNum(property, minValue);
+    document.getElementById('maxSliderValue').textContent = attrNumToActualNum(property, maxValue);
 
     // 显示变化量范围
     // 获取上一步的属性值
@@ -5872,8 +5877,15 @@ function showEditPropertyModal() {
     // 获取当前步骤的目标属性值
     const targetPropertyValue = step.currentProperties[propertyId] || 0;
 
+    // 这一行显示"实际值"：内部值经 attrNumToActualNum 换算后再显示。
+    // 输入框、滑块和滑块上下限标签用的都是内部值（编辑口径），
+    // 而编辑之后的显示（onPropertyValueInput 等）都是用换算后的实际值，
+    // 所以打开弹窗时也要换算 —— 否则一打开是内部值、动一下才变实际值
+    const actualPreviousValue = attrNumToActualNum(property, previousPropertyValue);
+    const actualTargetValue = attrNumToActualNum(property, targetPropertyValue);
+
     document.getElementById('actualValueDisplay').textContent =
-        `${property.nameChsFull}${property.isPercentage ? '(%)' : ''} ${previousPropertyValue} → ${targetPropertyValue}`;
+        `${property.nameChsFull}${property.isPercentage ? '(%)' : ''} ${actualPreviousValue} → ${actualTargetValue}`;
 
     // 显示弹窗
     document.getElementById('editPropertyModal').classList.remove('hidden');
@@ -5906,7 +5918,8 @@ function setMinValue() {
     // 根据属性类型设置最小值（使用calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, enchantRecord.playerLevel);
 
-    valueInput.value = minValue;
+    // 输入框显示实际值，滑块内部用内部值
+    valueInput.value = attrNumToActualNum(property, minValue);
     valueSlider.value = minValue;
 
     // 更新实际属性值显示
@@ -5962,12 +5975,14 @@ function decreaseValue() {
         previousStepPropertyValue = previousStep.currentProperties[propertyId] || 0;
     }
 
-    // 获取输入框中的当前值
-    let inputValue = parseInt(valueInput.value);
+    // 获取输入框中的当前值（输入框显示的是实际值，先反查成内部值，再按内部值运算）
+    const inputActualValue = parseInt(valueInput.value);
     // 正确处理输入框值为0的情况
-    let targetValue = (isNaN(inputValue)) ? previousStepPropertyValue : inputValue;
+    let targetValue = Number.isFinite(inputActualValue)
+        ? actualNumToAttrNum(property, inputActualValue)
+        : previousStepPropertyValue;
 
-    // 对输入框中的值进行减一操作
+    // 对输入框中的值进行减一操作（按内部值减，实现口径）
     targetValue -= currentQuantity;
 
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
@@ -5976,7 +5991,8 @@ function decreaseValue() {
     targetValue = Math.max(targetValue, minValue);
     targetValue = Math.min(targetValue, maxValue);
 
-    valueInput.value = targetValue;
+    // 输入框显示实际值，滑块内部用内部值
+    valueInput.value = attrNumToActualNum(property, targetValue);
     valueSlider.value = targetValue;
 
     // 更新实际属性值显示
@@ -6026,12 +6042,14 @@ function increaseValue() {
         previousStepPropertyValue = previousStep.currentProperties[propertyId] || 0;
     }
 
-    // 获取输入框中的当前值
-    let inputValue = parseInt(valueInput.value);
+    // 获取输入框中的当前值（输入框显示的是实际值，先反查成内部值，再按内部值运算）
+    const inputActualValue = parseInt(valueInput.value);
     // 正确处理输入框值为0的情况
-    let targetValue = (isNaN(inputValue)) ? previousStepPropertyValue : inputValue;
+    let targetValue = Number.isFinite(inputActualValue)
+        ? actualNumToAttrNum(property, inputActualValue)
+        : previousStepPropertyValue;
 
-    // 对输入框中的值进行加一操作
+    // 对输入框中的值进行加一操作（按内部值加，实现口径）
     targetValue += currentQuantity;
 
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
@@ -6040,7 +6058,8 @@ function increaseValue() {
     targetValue = Math.max(targetValue, minValue);
     targetValue = Math.min(targetValue, maxValue);
 
-    valueInput.value = targetValue;
+    // 输入框显示实际值，滑块内部用内部值
+    valueInput.value = attrNumToActualNum(property, targetValue);
     valueSlider.value = targetValue;
 
     // 更新实际属性值显示
@@ -6086,7 +6105,8 @@ function setMaxValue() {
     // 根据属性类型设置最大值（使用calAttrMaxLimit函数）
     const maxValue = calAttrMaxLimit(property, enchantRecord.playerLevel);
 
-    valueInput.value = maxValue;
+    // 输入框显示实际值，滑块内部用内部值
+    valueInput.value = attrNumToActualNum(property, maxValue);
     valueSlider.value = maxValue;
 
     // 更新实际属性值显示
@@ -6174,13 +6194,16 @@ function onPropertyValueInput(event) {
     const enchantment = step.enchantments.find(e => e.property.id === propertyId);
     const property = enchantment.property;
 
-    // 获取输入的值
-    let targetValue = parseInt(valueInput.value);
+    // 获取输入的值（输入框里显示的是实际值）
+    const inputActualValue = parseInt(valueInput.value);
 
     // 输入框被清空（或不是数字）时 parseInt 得到 NaN，而 Math.max(NaN, x) 的结果仍是 NaN，
     // 会把 NaN 写进步骤数据并落盘。这里什么都不做，保持输入框原样等用户继续输入；
     // 若用户就此失焦，由 onPropertyValueChanged 把显示恢复为当前生效的目标值。
-    if (!Number.isFinite(targetValue)) return;
+    if (!Number.isFinite(inputActualValue)) return;
+
+    // 实际值反查成内部值，之后一律按内部值做范围判断与赋值（实现口径用内部值）
+    let targetValue = actualNumToAttrNum(property, inputActualValue);
 
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, enchantRecord.playerLevel);
@@ -6188,7 +6211,8 @@ function onPropertyValueInput(event) {
     targetValue = Math.max(targetValue, minValue);
     targetValue = Math.min(targetValue, maxValue);
 
-    valueInput.value = targetValue;
+    // 输入过程中不回写输入框：实际值不是每个数都可达（例如体力值上限输入 250 只能落到 200），
+    // 边敲边回写会把用户正在输入的内容吃掉；失焦时由 onPropertyValueChanged 统一规范化显示
     valueSlider.value = targetValue;
 
     // 更新实际属性值显示
@@ -6237,8 +6261,8 @@ function onPropertyValueChanged(event) {
     const enchantment = step.enchantments.find(e => e.property.id === propertyId);
     const property = enchantment.property;
 
-    // 获取输入的值
-    let targetValue = parseInt(valueInput.value);
+    // 获取输入的值（输入框里显示的是实际值）
+    const inputActualValue = parseInt(valueInput.value);
 
     // 获取上一步的属性值（用于显示和计算变化值）
     let previousStepPropertyValue = 0;
@@ -6250,12 +6274,15 @@ function onPropertyValueChanged(event) {
     // 输入框为空（或不是数字）时 parseInt 得到 NaN，而 Math.max(NaN, x) 的结果仍是 NaN，
     // 会把 NaN 写进步骤数据并落盘。此时不修改数据，只把输入框/滑块显示恢复为当前生效的目标值
     // （目标值 = 上一步结束值 + 本步变化值）
-    if (!Number.isFinite(targetValue)) {
-        const currentTargetValue = previousStepPropertyValue + (Number.isFinite(enchantment.value) ? enchantment.value : 0);
-        valueInput.value = currentTargetValue;
-        valueSlider.value = currentTargetValue;
+    if (!Number.isFinite(inputActualValue)) {
+        const currentInternalTargetValue = previousStepPropertyValue + (Number.isFinite(enchantment.value) ? enchantment.value : 0);
+        valueInput.value = attrNumToActualNum(property, currentInternalTargetValue);
+        valueSlider.value = currentInternalTargetValue;
         return;
     }
+
+    // 实际值反查成内部值，之后一律按内部值做范围判断与赋值（实现口径用内部值）
+    let targetValue = actualNumToAttrNum(property, inputActualValue);
 
     // 根据属性类型限制范围（使用calAttrMaxLimit和calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, enchantRecord.playerLevel);
@@ -6263,7 +6290,8 @@ function onPropertyValueChanged(event) {
     targetValue = Math.max(targetValue, minValue);
     targetValue = Math.min(targetValue, maxValue);
 
-    valueInput.value = targetValue;
+    // 失焦时把输入框规范化成实际值（不可达的输入会收窄到不超过它的最大可达值），滑块内部用内部值
+    valueInput.value = attrNumToActualNum(property, targetValue);
     valueSlider.value = targetValue;
 
     // 更新实际属性值显示
@@ -6306,7 +6334,7 @@ function onPropertyValueSliderChange(event) {
     const enchantment = step.enchantments.find(e => e.property.id === propertyId);
     const property = enchantment.property;
 
-    // 获取滑块的值
+    // 获取滑块的值（滑块内部用内部值，这里不需要换算）
     let targetValue = parseInt(valueSlider.value);
 
     // 滑块取不到数字时 parseInt 得到 NaN，而 Math.max(NaN, x) 的结果仍是 NaN，
@@ -6319,7 +6347,8 @@ function onPropertyValueSliderChange(event) {
     targetValue = Math.max(targetValue, minValue);
     targetValue = Math.min(targetValue, maxValue);
 
-    valueInput.value = targetValue;
+    // 输入框显示实际值，滑块内部用内部值
+    valueInput.value = attrNumToActualNum(property, targetValue);
     valueSlider.value = targetValue;
 
     // 更新实际属性值显示
