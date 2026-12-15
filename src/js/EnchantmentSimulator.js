@@ -3250,11 +3250,8 @@ function updateTableContent() {
             controlCell.classList.add('repeat-control-cell');
             controlCell.style.textAlign = 'center';
             controlCell.style.cursor = 'pointer';
-            controlCell.style.backgroundColor =
-                hasIgnoredStep ? '#cccccc' :
-                    hasInvalidStep ? '#ff9999' : '#d0e6ff';
-            controlCell.style.color = hasInvalidStep ? '#cc0000' : '';
-            controlCell.style.fontWeight = 'bold';
+            // 颜色交给 CSS（.repeat-control-row[.invalid|.has-ignored-steps] td），
+            // 这里不再写内联样式，否则主题层盖不住（内联样式优先级最高）
             controlCell.dataset.groupIndex = groupIndex;
 
             // 检查是否展开显示
@@ -5902,20 +5899,11 @@ function createViewModeModal() {
 
 // 显示消息提示函数
 function showMessage(message) {
-    // 创建消息元素
+    // 创建消息元素（外观全部交给 .es-toast 样式，这里只留淡入淡出用的 opacity）
     const messageElement = document.createElement('div');
+    messageElement.className = 'es-toast';
     messageElement.textContent = message;
-    messageElement.style.position = 'fixed';
-    messageElement.style.top = '20px';
-    messageElement.style.left = '50%';
-    messageElement.style.transform = 'translateX(-50%)';
-    messageElement.style.backgroundColor = '#333';
-    messageElement.style.color = 'white';
-    messageElement.style.padding = '10px 20px';
-    messageElement.style.borderRadius = '4px';
-    messageElement.style.zIndex = '1000';
     messageElement.style.opacity = '0';
-    messageElement.style.transition = 'opacity 0.3s';
 
     // 添加到页面
     document.body.appendChild(messageElement);

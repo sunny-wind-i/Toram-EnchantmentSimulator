@@ -3280,3 +3280,1141 @@ body {
 .touch-drag-clone .remove-property {
     display: none;
 }
+
+
+/* ==========================================================================
+   主题层（2026-12-16）：朴素淡色系 —— 整体视觉统一
+   --------------------------------------------------------------------------
+   · 设计取向：低饱和「钢蓝主色 + 灰蓝中性色」，白卡片 + 细描边 + 轻阴影；
+     页面是浅灰蓝底板，文字/描边/阴影/圆角/间距都从下面的变量里取，不再各处硬编码。
+   · 所有规则都限定在 .EnchantmentSimulatorDiv 之内（独立页与 wiki 页都有这个包裹层），
+     不会波及 wiki 的其它区域。
+   · 原有规则一条没删（怕漏样式），这里用同等或更高优先级的"后置规则"覆盖颜色 / 圆角 / 阴影 / 间距。
+   · 语义色约定：主操作 = 钢蓝；正向/成功 = 沉绿；删除/危险 = 暗红；提示 = 暗黄。
+   ========================================================================== */
+
+/* ---------- 1. 设计变量 ---------- */
+:root {
+    /* 底色 / 表面 */
+    --es-bg: #eef1f6;
+    --es-surface: #ffffff;
+    --es-surface-2: #f5f7fa;
+    --es-surface-3: #eaeff5;
+    --es-hover: #f0f4f9;
+    --es-border: #e2e8f0;
+    --es-border-strong: #ccd6e3;
+
+    /* 文字 */
+    --es-text: #2e3440;
+    --es-text-2: #4c566a;
+    --es-text-3: #6b7688;
+
+    /* 主色（低饱和钢蓝） */
+    --es-primary: #4c6e99;
+    --es-primary-hover: #3f5d84;
+    --es-primary-soft: #eaf0f8;
+    --es-primary-border: #c4d3e5;
+
+    /* 语义色（都压过饱和度） */
+    --es-success: #53745a;
+    --es-success-hover: #45644c;
+    --es-danger: #a8525a;
+    --es-danger-hover: #8f434b;
+    --es-danger-soft: #fbf2f2;
+    --es-danger-border: #e4c7c9;
+    --es-warn: #96773f;
+
+    /* 圆角 / 阴影 / 焦点环 */
+    --es-radius-xl: 14px;
+    --es-radius-lg: 10px;
+    --es-radius: 8px;
+    --es-radius-sm: 6px;
+    --es-shadow-sm: 0 1px 2px rgba(46, 52, 64, .05);
+    --es-shadow: 0 1px 3px rgba(46, 52, 64, .05), 0 8px 22px rgba(46, 52, 64, .06);
+    --es-shadow-lg: 0 14px 36px rgba(46, 52, 64, .18);
+    --es-ring: 0 0 0 3px rgba(129, 161, 193, .32);
+
+    /* 字体 */
+    --es-font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+    --es-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+}
+
+/* ---------- 2. 页面底色（body 只能全局，保持极淡以免影响 wiki 其它区域） ---------- */
+body {
+    background-color: #f1f4f8;
+    color: #2e3440;
+}
+
+/* ---------- 3. 应用容器 ---------- */
+.EnchantmentSimulatorDiv {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 18px 16px 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-family: var(--es-font);
+    font-size: 14px;
+    color: var(--es-text);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* 卡片：基础信息区 / 工作区 / 结果区统一成"白卡片 + 细描边 + 轻阴影" */
+.EnchantmentSimulatorDiv .basic-info-section,
+.EnchantmentSimulatorDiv .workspace-section,
+.EnchantmentSimulatorDiv .result-section {
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-xl);
+    box-shadow: var(--es-shadow);
+}
+.EnchantmentSimulatorDiv .basic-info-section {
+    padding: 16px 18px;
+}
+.EnchantmentSimulatorDiv .workspace-section {
+    padding: 14px;
+    margin-bottom: 0;
+}
+.EnchantmentSimulatorDiv .result-section {
+    padding: 16px 18px 18px;
+    margin-bottom: 64px;
+    border-top: 1px solid var(--es-border);
+}
+
+/* ---------- 4. 基础信息区 ---------- */
+.EnchantmentSimulatorDiv .basic-info-container {
+    gap: 12px;
+}
+.EnchantmentSimulatorDiv .basic-info-row {
+    gap: 12px 18px;
+}
+.EnchantmentSimulatorDiv .basic-info-group {
+    gap: 8px;
+}
+.EnchantmentSimulatorDiv .basic-info-group label {
+    color: var(--es-text-2);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* ---------- 5. 表单控件（输入框 / 下拉框 / 文本域统一） ---------- */
+.EnchantmentSimulatorDiv input[type="text"],
+.EnchantmentSimulatorDiv input[type="number"],
+.EnchantmentSimulatorDiv select,
+.EnchantmentSimulatorDiv textarea {
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.EnchantmentSimulatorDiv input[type="text"]:focus,
+.EnchantmentSimulatorDiv input[type="number"]:focus,
+.EnchantmentSimulatorDiv select:focus,
+.EnchantmentSimulatorDiv textarea:focus {
+    border-color: var(--es-primary);
+    box-shadow: var(--es-ring);
+    outline: none;
+}
+.EnchantmentSimulatorDiv .basic-info-group input,
+.EnchantmentSimulatorDiv .basic-info-group select {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 14px;
+}
+.EnchantmentSimulatorDiv .basic-info-group input::placeholder {
+    color: var(--es-text-3);
+}
+
+/* ---------- 6. 按钮系统 ----------
+   · 基础（次要操作）：白底 + 描边 + 文字色
+   · 主要操作：钢蓝实心
+   · 危险操作：暗红字 + 淡红底
+   统一圆角 8px、取消旧版"上浮 + 彩色投影"的浮夸动效，只留轻量的颜色过渡 */
+.EnchantmentSimulatorDiv .icon-btn,
+.EnchantmentSimulatorDiv .export-btn,
+.EnchantmentSimulatorDiv .import-btn,
+.EnchantmentSimulatorDiv .select-properties-btn,
+.EnchantmentSimulatorDiv .more-config-btn,
+.EnchantmentSimulatorDiv .copy-btn,
+.EnchantmentSimulatorDiv .confirm-btn,
+.EnchantmentSimulatorDiv .save-btn,
+.EnchantmentSimulatorDiv .parse-btn,
+.EnchantmentSimulatorDiv .import-confirm-btn,
+.EnchantmentSimulatorDiv .export-action-btn,
+.EnchantmentSimulatorDiv .import-browse-btn,
+.EnchantmentSimulatorDiv .cancel-btn,
+.EnchantmentSimulatorDiv .modal-action-btn {
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    box-shadow: none;
+    transform: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.EnchantmentSimulatorDiv .icon-btn:hover,
+.EnchantmentSimulatorDiv .export-btn:hover,
+.EnchantmentSimulatorDiv .import-btn:hover,
+.EnchantmentSimulatorDiv .more-config-btn:hover,
+.EnchantmentSimulatorDiv .import-browse-btn:hover,
+.EnchantmentSimulatorDiv .cancel-btn:hover,
+.EnchantmentSimulatorDiv .modal-action-btn:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    color: var(--es-primary);
+    box-shadow: none;
+    transform: none;
+}
+/* 主操作：钢蓝实心 */
+.EnchantmentSimulatorDiv .icon-btn.primary,
+.EnchantmentSimulatorDiv .select-properties-btn,
+.EnchantmentSimulatorDiv .copy-btn,
+.EnchantmentSimulatorDiv .confirm-btn,
+.EnchantmentSimulatorDiv .save-btn,
+.EnchantmentSimulatorDiv .parse-btn,
+.EnchantmentSimulatorDiv .import-confirm-btn,
+.EnchantmentSimulatorDiv .export-action-btn {
+    color: #fff;
+    background-color: var(--es-primary);
+    border-color: var(--es-primary);
+}
+.EnchantmentSimulatorDiv .icon-btn.primary:hover,
+.EnchantmentSimulatorDiv .select-properties-btn:hover,
+.EnchantmentSimulatorDiv .copy-btn:hover,
+.EnchantmentSimulatorDiv .confirm-btn:hover,
+.EnchantmentSimulatorDiv .save-btn:hover,
+.EnchantmentSimulatorDiv .parse-btn:hover,
+.EnchantmentSimulatorDiv .import-confirm-btn:hover,
+.EnchantmentSimulatorDiv .export-action-btn:hover {
+    background-color: var(--es-primary-hover);
+    border-color: var(--es-primary-hover);
+    color: #fff;
+    box-shadow: none;
+    transform: none;
+}
+/* 危险操作：暗红字 + 淡红底 */
+.EnchantmentSimulatorDiv .icon-btn.danger,
+.EnchantmentSimulatorDiv .delete-btn {
+    color: var(--es-danger);
+    background-color: var(--es-danger-soft);
+    border-color: var(--es-danger-border);
+}
+.EnchantmentSimulatorDiv .icon-btn.danger:hover,
+.EnchantmentSimulatorDiv .delete-btn:hover {
+    color: var(--es-danger-hover);
+    background-color: #f7eaea;
+    border-color: var(--es-danger-border);
+    box-shadow: none;
+    transform: none;
+}
+/* 小号按钮（±1 之类） */
+.EnchantmentSimulatorDiv .value-btn {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    box-shadow: none;
+    transform: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.EnchantmentSimulatorDiv .value-btn:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    color: var(--es-primary);
+    box-shadow: none;
+    transform: none;
+}
+
+/* ---------- 7. 表格 ---------- */
+.EnchantmentSimulatorDiv .table-container {
+    border-radius: var(--es-radius-lg);
+    border: 1px solid var(--es-border);
+    background-color: var(--es-surface);
+    box-shadow: none;
+}
+.EnchantmentSimulatorDiv .enchant-table {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.EnchantmentSimulatorDiv .enchant-table th {
+    background-color: var(--es-surface-2);
+    color: var(--es-text-2);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 8px;
+    border: none;
+    border-bottom: 1px solid var(--es-border);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.EnchantmentSimulatorDiv .enchant-table td {
+    background-color: transparent;
+    color: var(--es-text);
+    padding: 7px 8px;
+    border: none;
+    border-bottom: 1px solid #eef1f6;
+    border-right: 1px solid #f2f5f9;
+    font-size: 14px;
+    transition: background-color .12s ease;
+}
+.EnchantmentSimulatorDiv .enchant-table td:last-child {
+    border-right: none;
+}
+.EnchantmentSimulatorDiv .enchant-table tbody tr:last-child td {
+    border-bottom: none;
+}
+.EnchantmentSimulatorDiv .enchant-table td:hover {
+    background-color: var(--es-hover);
+}
+.EnchantmentSimulatorDiv .enchant-table td.selected {
+    background-color: var(--es-primary-soft);
+    outline: 2px solid var(--es-primary);
+    outline-offset: -2px;
+}
+
+/* 行状态：忽略 / 无效 */
+.EnchantmentSimulatorDiv .enchant-table tr.ignored td {
+    background-color: #f4f5f7;
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .enchant-table tr.invalid td {
+    background-color: #fbf4f4;
+    color: var(--es-danger);
+}
+
+/* 重复步骤：控制行 / 折叠行 / 展开行 */
+.EnchantmentSimulatorDiv .repeat-control-row td {
+    background-color: var(--es-surface-3);
+    color: var(--es-primary);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv .repeat-control-row:hover td {
+    background-color: #e1e8f2;
+}
+.EnchantmentSimulatorDiv .repeat-control-row.invalid td {
+    background-color: #f7eeee;
+    color: var(--es-danger);
+}
+.EnchantmentSimulatorDiv .repeat-control-row.invalid:hover td {
+    background-color: #f2e4e4;
+}
+.EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps td,
+.EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps.collapsed td {
+    background-color: #f0f2f5;
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps:hover td,
+.EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps.collapsed:hover td {
+    background-color: #e8ebf0;
+}
+.EnchantmentSimulatorDiv .repeated-steps td,
+.EnchantmentSimulatorDiv .repeated-steps:hover td {
+    background-color: #f3f7fc;
+}
+.EnchantmentSimulatorDiv .repeated-steps:hover td {
+    background-color: #eaf1f9;
+}
+.EnchantmentSimulatorDiv .repeated-steps.has-ignored-steps.collapsed td,
+.EnchantmentSimulatorDiv .repeated-steps.has-ignored-steps.collapsed:hover td {
+    background-color: #f4f5f7;
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .repeated-steps.invalid td,
+.EnchantmentSimulatorDiv .repeated-steps.invalid:hover td {
+    background-color: #fbf4f4;
+    color: var(--es-danger);
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step td {
+    background-color: #f7fafd;
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step td:first-child {
+    border-left: 2px dashed var(--es-primary-border);
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step td:last-child {
+    border-right: 2px dashed var(--es-primary-border);
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step.repeated-step-first td {
+    border-top: 2px dashed var(--es-primary-border);
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step.repeated-step-last td {
+    border-bottom: 2px dashed var(--es-primary-border);
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step.invalid td {
+    background-color: #fbf6f6;
+    border-color: #e2bcbe;
+}
+.EnchantmentSimulatorDiv .enchant-table tr.repeated-step.ignored td {
+    background-color: #f6f7f9;
+    border-color: #d8dde5;
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .repeat-step-order {
+    background-color: var(--es-primary-soft);
+    color: var(--es-primary);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv .repeat-count {
+    color: var(--es-text-3);
+}
+
+/* ---------- 8. 表格下方控件（视图切换 / 成功率） ---------- */
+.EnchantmentSimulatorDiv .table-footer-controls {
+    margin-top: 12px;
+    gap: 10px;
+}
+.EnchantmentSimulatorDiv .view-mode-control .control-btn {
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    box-shadow: none;
+    transform: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.EnchantmentSimulatorDiv .view-mode-control .control-btn:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    color: var(--es-primary);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv .success-rate-control .success-rate-display,
+.EnchantmentSimulatorDiv .floating-toolbar .success-rate-display {
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 14px;
+    box-shadow: none;
+}
+
+/* ---------- 9. 浮动工具栏（改成浅色玻璃条，与整体一致） ---------- */
+.EnchantmentSimulatorDiv .floating-toolbar {
+    background-color: rgba(255, 255, 255, .94);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--es-border);
+    box-shadow: 0 -2px 14px rgba(46, 52, 64, .07);
+    padding: 10px 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.EnchantmentSimulatorDiv .toolbar-btn {
+    align-items: center;
+    justify-content: center;
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 9px 14px;
+    transform: none;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.EnchantmentSimulatorDiv .toolbar-btn:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    color: var(--es-primary);
+    transform: none;
+    box-shadow: none;
+}
+.EnchantmentSimulatorDiv .quantity-btn {
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    font-weight: 600;
+    padding: 9px 12px;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.EnchantmentSimulatorDiv .quantity-btn.active {
+    color: #fff;
+    background-color: var(--es-primary);
+    border-color: var(--es-primary);
+}
+
+/* ---------- 10. 结果区 ---------- */
+.EnchantmentSimulatorDiv .result-section-header {
+    margin-bottom: 12px;
+}
+.EnchantmentSimulatorDiv .result-section-header h2 {
+    color: var(--es-text);
+    font-size: 16px;
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv .include-export-checkbox {
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-sm);
+    font-size: 13px;
+}
+.EnchantmentSimulatorDiv .include-export-checkbox:hover {
+    background-color: var(--es-hover);
+}
+.EnchantmentSimulatorDiv .result-display {
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    font-family: var(--es-font-mono);
+    font-size: 13px;
+    line-height: 1.75;
+    padding: 14px 16px;
+    margin: 12px 0;
+    min-height: 96px;
+}
+.EnchantmentSimulatorDiv .copy-success {
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    box-shadow: var(--es-shadow-lg);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 12px 20px;
+}
+
+/* ---------- 11. 弹窗外框（覆盖层 + 面板 + 标题 + 关闭叉） ---------- */
+.EnchantmentSimulatorDiv .modal {
+    background-color: rgba(46, 52, 64, .42);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+}
+.EnchantmentSimulatorDiv .modal-content {
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-xl);
+    box-shadow: var(--es-shadow-lg);
+    padding: 22px 24px;
+}
+.EnchantmentSimulatorDiv .modal-content h2 {
+    color: var(--es-text);
+    font-size: 17px;
+    font-weight: 600;
+    margin-top: 0;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--es-border);
+}
+.EnchantmentSimulatorDiv .close {
+    color: var(--es-text-3);
+    font-size: 22px;
+    font-weight: 500;
+    background-color: transparent;
+    transition: background-color .15s ease, color .15s ease;
+}
+.EnchantmentSimulatorDiv .close:hover {
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+}
+
+/* 弹窗内的配置项 / 提示文字 / 选项列表 */
+.EnchantmentSimulatorDiv .config-group h3 {
+    color: var(--es-text);
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--es-border);
+}
+.EnchantmentSimulatorDiv .config-hint {
+    color: var(--es-text-3);
+    font-size: 12px;
+    line-height: 1.7;
+}
+.EnchantmentSimulatorDiv .config-item label {
+    color: var(--es-text-2);
+    font-weight: 500;
+    font-size: 14px;
+}
+.EnchantmentSimulatorDiv .config-item {
+    background-color: transparent;
+    border-radius: var(--es-radius-sm);
+}
+.EnchantmentSimulatorDiv .config-item:hover {
+    background-color: var(--es-surface-2);
+}
+.EnchantmentSimulatorDiv .config-item input {
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    color: var(--es-text);
+    font-family: inherit;
+}
+.EnchantmentSimulatorDiv .config-item input:focus {
+    border-color: var(--es-primary);
+    box-shadow: var(--es-ring);
+}
+
+/* 选项类弹窗（操作菜单 / 清空 / 增加步骤 / 粘贴 / 视图模式） */
+.EnchantmentSimulatorDiv .operation-menu li,
+.EnchantmentSimulatorDiv .clear-options-modal li,
+.EnchantmentSimulatorDiv .add-step-options-modal li,
+.EnchantmentSimulatorDiv .paste-step-options-modal li,
+.EnchantmentSimulatorDiv .view-mode-modal li {
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+    border: 1px solid transparent;
+    border-radius: var(--es-radius);
+    font-size: 14px;
+    font-weight: 500;
+    transform: none;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.EnchantmentSimulatorDiv .operation-menu li:hover,
+.EnchantmentSimulatorDiv .clear-options-modal li:hover,
+.EnchantmentSimulatorDiv .add-step-options-modal li:hover,
+.EnchantmentSimulatorDiv .paste-step-options-modal li:hover,
+.EnchantmentSimulatorDiv .view-mode-modal li:hover {
+    color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv .view-mode-modal li.active {
+    color: #fff;
+    background-color: var(--es-primary);
+    border-color: var(--es-primary);
+}
+.EnchantmentSimulatorDiv .clear-options-modal h2,
+.EnchantmentSimulatorDiv .add-step-options-modal h2,
+.EnchantmentSimulatorDiv .paste-step-options-modal h2,
+.EnchantmentSimulatorDiv .view-mode-modal h2,
+.EnchantmentSimulatorDiv .operation-menu h2 {
+    text-align: center;
+}
+.EnchantmentSimulatorDiv .paste-step-options-modal .paste-options {
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+}
+.EnchantmentSimulatorDiv .paste-step-options-modal .paste-options label {
+    color: var(--es-text-2);
+}
+
+/* ---------- 12. 属性选择弹窗 ---------- */
+.EnchantmentSimulatorDiv .property-search-input {
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    font-size: 14px;
+    padding: 9px 34px 9px 12px;
+}
+.EnchantmentSimulatorDiv .property-search-input:focus {
+    background-color: var(--es-surface);
+    border-color: var(--es-primary);
+    box-shadow: var(--es-ring);
+}
+.EnchantmentSimulatorDiv .clear-search-btn {
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .clear-search-btn:hover {
+    color: var(--es-text);
+    background-color: var(--es-surface-3);
+}
+.EnchantmentSimulatorDiv .property-compact-list {
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    box-shadow: inset 0 1px 2px rgba(46, 52, 64, .03);
+}
+.EnchantmentSimulatorDiv .compact-category-header {
+    background-color: var(--es-surface-2);
+    color: var(--es-text-2);
+    border-bottom: 1px solid var(--es-border);
+    font-size: 12px;
+    letter-spacing: .02em;
+}
+.EnchantmentSimulatorDiv .compact-category-header .cat-name {
+    color: var(--es-text-2);
+}
+.EnchantmentSimulatorDiv .compact-category-header .cat-count {
+    background-color: var(--es-surface-3);
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .compact-property-item:hover {
+    background-color: var(--es-primary-soft);
+}
+.EnchantmentSimulatorDiv .compact-property-label .prop-name {
+    color: var(--es-text);
+    font-weight: 500;
+}
+.EnchantmentSimulatorDiv .compact-property-label .prop-abbr {
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .compact-property-label .prop-percent {
+    color: var(--es-warn);
+    font-weight: 500;
+}
+.EnchantmentSimulatorDiv .compact-property-label .prop-double-pot {
+    color: var(--es-success);
+    background-color: #eef4ef;
+}
+.EnchantmentSimulatorDiv .compact-property-item input[type="checkbox"] {
+    accent-color: var(--es-primary);
+}
+.EnchantmentSimulatorDiv .compact-property-item input:checked ~ .compact-property-label .prop-name {
+    color: var(--es-primary);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv .recommend-toggle input:checked + .toggle-slider {
+    background-color: var(--es-primary);
+}
+.EnchantmentSimulatorDiv .toggle-slider {
+    background-color: #cfd8e4;
+}
+.EnchantmentSimulatorDiv .toggle-label {
+    color: var(--es-text-2);
+    font-size: 13px;
+}
+.EnchantmentSimulatorDiv .selected-properties-summary {
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-left: 3px solid var(--es-primary);
+    border-radius: var(--es-radius);
+    padding: 14px 16px;
+}
+.EnchantmentSimulatorDiv .selected-properties-summary h3 {
+    color: var(--es-text);
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+.EnchantmentSimulatorDiv .selected-property-tag {
+    color: #fff;
+    background-color: var(--es-primary);
+    border-radius: 999px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 5px 12px;
+    transition: background-color .15s ease, box-shadow .15s ease;
+}
+.EnchantmentSimulatorDiv .selected-property-tag:hover {
+    background-color: var(--es-primary-hover);
+}
+.EnchantmentSimulatorDiv .selected-property-tag.dragging {
+    background-color: var(--es-primary-hover);
+    box-shadow: 0 6px 18px rgba(46, 52, 64, .18);
+}
+.EnchantmentSimulatorDiv .selected-property-tag .remove-property:hover {
+    background: rgba(255, 255, 255, .34);
+}
+.EnchantmentSimulatorDiv .property-selection-modal .confirm-btn {
+    margin-top: 16px;
+}
+
+/* ---------- 13. 编辑属性弹窗 ---------- */
+.EnchantmentSimulatorDiv #editPropertyModal .modal-content {
+    border-radius: var(--es-radius-xl);
+    box-shadow: var(--es-shadow-lg);
+    padding: 22px 24px;
+}
+.EnchantmentSimulatorDiv #editPropertyModal .modal-content h2 {
+    color: var(--es-text);
+    font-size: 17px;
+    font-weight: 600;
+    text-align: center;
+    border-bottom: 1px solid var(--es-border);
+}
+.EnchantmentSimulatorDiv .actual-value-display {
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    font-size: 18px;
+    font-weight: 600;
+    padding: 12px 14px;
+    text-align: center;
+    letter-spacing: .01em;
+}
+.EnchantmentSimulatorDiv #propertyValueInput,
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .property-value-input {
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    font-size: 15px;
+    font-weight: 600;
+    padding: 8px 10px;
+    text-align: center;
+}
+.EnchantmentSimulatorDiv #propertyValueInput:focus,
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .property-value-input:focus {
+    border-color: var(--es-primary);
+    box-shadow: var(--es-ring);
+}
+.EnchantmentSimulatorDiv #propertyValueSlider {
+    accent-color: var(--es-primary);
+    height: 4px;
+    cursor: pointer;
+}
+.EnchantmentSimulatorDiv .slider-labels {
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .slider-value {
+    color: var(--es-text-2);
+    font-size: 13px;
+    font-weight: 500;
+}
+.EnchantmentSimulatorDiv #editPropertyModal .value-btn {
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    font-size: 13px;
+    min-width: 42px;
+    padding: 8px 12px;
+}
+.EnchantmentSimulatorDiv #editPropertyModal .value-btn:hover {
+    color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    transform: none;
+}
+.EnchantmentSimulatorDiv #editPropertyModal .delete-btn {
+    color: var(--es-danger);
+    background-color: var(--es-danger-soft);
+    border-color: var(--es-danger-border);
+}
+.EnchantmentSimulatorDiv #editPropertyModal .delete-btn:hover {
+    color: var(--es-danger-hover);
+    background-color: #f7eaea;
+}
+
+/* ---------- 14. 编辑重复步骤弹窗（id 级覆盖） ---------- */
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-section h3 {
+    color: var(--es-text);
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--es-border);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .property-item {
+    border-bottom: 1px solid #eff2f6;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .property-name {
+    color: var(--es-text-2);
+    font-size: 14px;
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .repeated-steps-actual-summary {
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.7;
+    padding: 10px 14px;
+    text-align: center;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .repeat-count-controls .value-input {
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .repeat-count-controls .value-btn {
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .repeat-count-controls .value-btn:hover {
+    color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .value-buttons button {
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .value-buttons button:hover {
+    color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .confirm-btn {
+    color: #fff;
+    background-color: var(--es-primary);
+    border: 1px solid var(--es-primary);
+    border-radius: var(--es-radius);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .confirm-btn:hover {
+    background-color: var(--es-primary-hover);
+    border-color: var(--es-primary-hover);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .cancel-btn {
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .cancel-btn:hover {
+    color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-buttons {
+    border-bottom: 1px solid var(--es-border);
+}
+/* 弹窗底部"操作"区两个按钮：改成"淡红删除 + 中性忽略"，去掉原来的大红大绿 */
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn:first-child {
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn:first-child:hover {
+    color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn:last-child,
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn.delete-btn {
+    color: var(--es-danger);
+    background-color: var(--es-danger-soft);
+    border: 1px solid var(--es-danger-border);
+}
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn:last-child:hover,
+.EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn.delete-btn:hover {
+    color: var(--es-danger-hover);
+    background-color: #f7eaea;
+    border-color: var(--es-danger-border);
+    box-shadow: none;
+    transform: none;
+}
+
+/* ---------- 15. 导入 / 导出弹窗 ---------- */
+.EnchantmentSimulatorDiv .import-drop-zone {
+    background-color: var(--es-surface-2);
+    border: 1px dashed var(--es-border-strong);
+    border-radius: var(--es-radius);
+}
+.EnchantmentSimulatorDiv .import-drop-zone.drag-over {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary);
+}
+.EnchantmentSimulatorDiv .import-textarea {
+    color: var(--es-text);
+    background-color: transparent;
+    border: none;
+    border-radius: var(--es-radius);
+    font-family: var(--es-font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+}
+.EnchantmentSimulatorDiv .import-textarea::placeholder {
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .import-file-name {
+    color: var(--es-text-3);
+}
+.EnchantmentSimulatorDiv .import-preview-section {
+    border-top: 1px solid var(--es-border);
+}
+.EnchantmentSimulatorDiv .import-preview-section h3,
+.EnchantmentSimulatorDiv .import-preview-section h4 {
+    color: var(--es-text);
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv .import-preview-item label {
+    color: var(--es-text-2);
+    font-weight: 500;
+}
+.EnchantmentSimulatorDiv .import-preview-input,
+.EnchantmentSimulatorDiv .import-preview-select {
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+}
+.EnchantmentSimulatorDiv .import-preview-subsection {
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+}
+.EnchantmentSimulatorDiv .import-preview-final-result {
+    background: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+}
+.EnchantmentSimulatorDiv .import-preview-final-result .final-result-title {
+    color: var(--es-text-2);
+}
+.EnchantmentSimulatorDiv .import-preview-final-result .final-result-content {
+    color: var(--es-text);
+    font-family: var(--es-font-mono);
+    font-size: 13px;
+    line-height: 1.7;
+}
+.EnchantmentSimulatorDiv .import-preview-steps {
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-sm);
+}
+.EnchantmentSimulatorDiv .import-preview-step {
+    color: var(--es-text-2);
+    border-bottom: 1px solid #eff2f6;
+    font-family: var(--es-font-mono);
+}
+.EnchantmentSimulatorDiv .import-preview-item .import-name-hint,
+.EnchantmentSimulatorDiv .import-preview-item .import-name-required {
+    color: var(--es-danger);
+}
+.EnchantmentSimulatorDiv .import-status-icon.has-data {
+    color: var(--es-success);
+}
+.EnchantmentSimulatorDiv .import-status-icon.no-data {
+    color: var(--es-warn);
+}
+.EnchantmentSimulatorDiv .import-status-icon.no-data::after {
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-sm);
+    box-shadow: var(--es-shadow-lg);
+}
+.EnchantmentSimulatorDiv .export-option-card {
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    transition: border-color .15s ease, background-color .15s ease;
+}
+.EnchantmentSimulatorDiv .export-option-card:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv .export-option-title {
+    color: var(--es-text);
+    font-size: 14px;
+    font-weight: 600;
+}
+.EnchantmentSimulatorDiv .export-option-desc {
+    color: var(--es-text-3);
+    font-size: 12px;
+}
+.EnchantmentSimulatorDiv .cyteria-element-desc {
+    color: var(--es-text-2);
+}
+.EnchantmentSimulatorDiv .cyteria-element-option {
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    transition: border-color .15s ease, background-color .15s ease;
+}
+.EnchantmentSimulatorDiv .cyteria-element-option:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+    box-shadow: none;
+    transform: none;
+}
+.EnchantmentSimulatorDiv .cyteria-element-option.selected {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary);
+    box-shadow: none;
+}
+.EnchantmentSimulatorDiv .cyteria-element-name {
+    color: var(--es-text);
+    font-weight: 600;
+}
+
+/* ---------- 16. 滚动条（仅本应用内的滚动容器） ---------- */
+.EnchantmentSimulatorDiv .property-compact-list::-webkit-scrollbar,
+.EnchantmentSimulatorDiv .modal-content::-webkit-scrollbar,
+.EnchantmentSimulatorDiv .import-preview-steps::-webkit-scrollbar,
+.EnchantmentSimulatorDiv .table-container::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+.EnchantmentSimulatorDiv .property-compact-list::-webkit-scrollbar-thumb,
+.EnchantmentSimulatorDiv .modal-content::-webkit-scrollbar-thumb,
+.EnchantmentSimulatorDiv .import-preview-steps::-webkit-scrollbar-thumb,
+.EnchantmentSimulatorDiv .table-container::-webkit-scrollbar-thumb {
+    background-color: #cfd8e4;
+    border-radius: 999px;
+}
+.EnchantmentSimulatorDiv .property-compact-list::-webkit-scrollbar-thumb:hover,
+.EnchantmentSimulatorDiv .modal-content::-webkit-scrollbar-thumb:hover,
+.EnchantmentSimulatorDiv .import-preview-steps::-webkit-scrollbar-thumb:hover,
+.EnchantmentSimulatorDiv .table-container::-webkit-scrollbar-thumb:hover {
+    background-color: #b7c4d5;
+}
+.EnchantmentSimulatorDiv .property-compact-list::-webkit-scrollbar-track,
+.EnchantmentSimulatorDiv .modal-content::-webkit-scrollbar-track,
+.EnchantmentSimulatorDiv .import-preview-steps::-webkit-scrollbar-track,
+.EnchantmentSimulatorDiv .table-container::-webkit-scrollbar-track {
+    background-color: transparent;
+}
+
+/* ---------- 17. 轻提示 toast（原来写在 JS 内联样式里，改为样式类） ---------- */
+.es-toast {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    max-width: 76vw;
+    padding: 10px 18px;
+    font-family: var(--es-font);
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+    background-color: rgba(46, 52, 64, .92);
+    border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(46, 52, 64, .22);
+    opacity: 0;
+    transition: opacity .25s ease;
+    pointer-events: none;
+}
+
+/* ---------- 18. 小屏微调 ---------- */
+@media (max-width: 768px) {
+    .EnchantmentSimulatorDiv {
+        padding: 12px 10px 92px;
+        gap: 10px;
+    }
+    .EnchantmentSimulatorDiv .basic-info-section,
+    .EnchantmentSimulatorDiv .workspace-section,
+    .EnchantmentSimulatorDiv .result-section {
+        border-radius: var(--es-radius-lg);
+        padding: 12px;
+    }
+    .EnchantmentSimulatorDiv .modal-content {
+        padding: 18px 16px;
+    }
+}
