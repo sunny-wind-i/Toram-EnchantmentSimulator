@@ -169,6 +169,8 @@ export function saveEnchantmentListToStorage() {
         localStorage.setItem('toram_enchant_list', JSON.stringify(state.enchantmentList));
     } catch (e) {
         console.error('保存附魔列表到本地存储失败:', e);
+        // 以前只在控制台报一句，用户完全不知道自己刚做的改没存下来（隐私模式 / 配额满 / 存储被禁用都会走到这里）
+        showMessage('保存失败：本地存储不可用或空间不足，刚才的改动可能没有保存下来');
     }
 }
 
@@ -190,6 +192,13 @@ export function saveCurrentEnchantment() {
         const exportedData = state.enchantRecord.exportCustomData();
         const enchantName = state.enchantRecord.getName();
 
+        // 存档用的就是导出码，而编码里有些字段只有 1 字节（上限 255）：
+        // 超范围的值会被写小 —— 必须告诉用户，不能让人以为存下来的和自己填的一样
+        const exportWarnings = state.enchantRecord.lastExportWarnings;
+        if (Array.isArray(exportWarnings) && exportWarnings.length > 0) {
+            showMessage(`存档时有值超出可保存范围，已按上限写入：${exportWarnings.join('、')}`);
+        }
+
         // 如果当前索引有效，更新现有条目，否则添加新条目
         if (state.currentEnchantmentIndex >= 0 && state.currentEnchantmentIndex < state.enchantmentList.length) {
             state.enchantmentList[state.currentEnchantmentIndex] = {
@@ -210,6 +219,8 @@ export function saveCurrentEnchantment() {
         saveLastSelectedIndexToStorage();
     } catch (e) {
         console.error('保存当前附魔失败:', e);
+        // 导出/写盘出问题时也要让用户知道（同样属于"改动没保存"的静默丢失场景）
+        showMessage('保存失败：刚才的改动可能没有保存下来（详情见控制台）');
     }
 }
 
@@ -319,6 +330,7 @@ export function deleteCurrentEnchantment() {
     updateDisplay();
     updateBasicInfoDisplay();
     updateTableHeader(); // 确保表头更新
+    updateSelectedPropertiesDisplay(); // 属性选择弹窗里的「已选属性」标签/计数也要跟着换（原来这里漏了，删完附魔会显示 0 个）
     updateEnchantmentSelector();
 
 }

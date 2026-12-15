@@ -21,6 +21,14 @@ import PropertyManager from './PropertyManager.js';
 import { attrNumToActualNum, calAttrMaxLimit, calculateMultiplier, calculateIncreasePotentialCost, calculateDecreasePotentialGain } from './PotentialCalculator.js';
 import OpenCC from 'opencc-js';
 
+// 一段「分次附」最多展开成多少步。
+// 用途：挡住两种会把页面拖死的输入 —— ① 步长为 0（原先是 while(true) 死循环，内存溢出直接崩标签页）；
+// ② 目标值极大（"每次附力量+1，直到力量+999999999" 会生成上亿步）。超过就只保留前这么多步并在导入预览里提示。
+export const MAX_REPEATED_STEPS = 1000;
+
+// 一次解析最多接受多少个步骤（防止把几万行的文本整段导入把界面拖死），超过就截断并提示
+export const MAX_PARSED_STEPS = 2000;
+
 export default class FormulaParser {
     constructor() {
         this.properties = EnchantProperties.getProperties();
@@ -238,7 +246,9 @@ export default class FormulaParser {
                 // 记录解析到的属性及其最终值，用于反推玩家等级
                 finalPropertyValues: {},
                 // 标记是否有未解决的元素觉醒问题
-                unresolvedElementAwakening: false
+                unresolvedElementAwakening: false,
+                // 解析过程中的提醒（例如"分次附的目标值过大，已截断"），导入预览会把它们显示给用户
+                warnings: []
             };
 
             // 分步解析
@@ -525,18 +535,32 @@ export default class FormulaParser {
         const currentValues = {};
 
         // 解析每个步骤行
+        // 注意"分次附"那种写法一个步骤行会展开成很多步（convertToConfig 里每条 enchantment 各算一步），
+        // 所以这里要按"展开后的步数"来限流，防止一份超长文本把界面拖死
+        let convertedStepCount = 0;
+        let truncated = false;
         for (const stepLine of stepLines) {
             const step = this._parseSingleStep(stepLine, result, currentValues);
-            if (step) {
-                steps.push(step);
-                // 更新当前累积值
-                for (const enchant of step.enchantments) {
-                    if (!currentValues[enchant.propertyId]) {
-                        currentValues[enchant.propertyId] = 0;
-                    }
-                    currentValues[enchant.propertyId] += enchant.value;
-                }
+            if (!step) continue;
+
+            const stepContribution = step.type === 'repeated' ? step.enchantments.length : 1;
+            if (convertedStepCount + stepContribution > MAX_PARSED_STEPS) {
+                truncated = true;
+                break;
             }
+            convertedStepCount += stepContribution;
+
+            steps.push(step);
+            // 更新当前累积值
+            for (const enchant of step.enchantments) {
+                if (!currentValues[enchant.propertyId]) {
+                    currentValues[enchant.propertyId] = 0;
+                }
+                currentValues[enchant.propertyId] += enchant.value;
+            }
+        }
+        if (truncated && Array.isArray(result.warnings)) {
+            result.warnings.push(`文本里的步骤太多（超过 ${MAX_PARSED_STEPS} 步），只解析了前面的部分`);
         }
 
         result.steps = steps;
@@ -610,13 +634,27 @@ export default class FormulaParser {
 
             if (!targetEnchant) continue;
 
+            // 步长为 0 的「每次附 XX+0」永远到不了目标：原先的 while (true) 会一直 push 下去，
+            // 把内存吃光、浏览器标签页直接崩掉 → 这种没意义的条目直接跳过
+            if (stepEnchant.value === 0) continue;
+
             const stepSize = Math.abs(stepEnchant.value);
             // 目标值是"附到"的值，需要减去当前累积值得到本次分次附需要达到的最终值
             const currentAccumulated = currentValues[stepEnchant.propertyId] || 0;
             const targetValue = targetEnchant.value - currentAccumulated;
-            let currentValue = 0;
 
-            while (true) {
+            // 目标写得极大时（比如"每次附力量+1，直到力量+999999999"）要生成上亿步，同样会把页面拖死：
+            // 超过上限就只生成前 MAX_REPEATED_STEPS 步，并把这件事记进 result.warnings 让导入预览提示用户
+            const neededSteps = Math.ceil(Math.abs(targetValue) / stepSize);
+            if (neededSteps > MAX_REPEATED_STEPS) {
+                if (result && Array.isArray(result.warnings)) {
+                    result.warnings.push(`「分次附」的目标值过大（这个属性要 ${neededSteps} 步），已只保留前 ${MAX_REPEATED_STEPS} 步`);
+                }
+            }
+
+            let currentValue = 0;
+            let generated = 0;
+            while (generated < MAX_REPEATED_STEPS) {
                 const nextValue = currentValue + stepEnchant.value;
 
                 if ((stepEnchant.value > 0 && nextValue >= targetValue) ||
@@ -640,6 +678,7 @@ export default class FormulaParser {
                     stepSize: stepSize
                 });
                 currentValue = nextValue;
+                generated++;
             }
         }
 
@@ -1335,6 +1374,17 @@ export default class FormulaParser {
         }
 
         result.playerLevel = Math.ceil(minRequiredLevel / 10) * 10;
+
+        // 反推出来的等级可能是"不存在的等级"：
+        // 比如某条属性在文本里写得超过了 310 级的上限，公式就会推出 480 / 1300 这种数字
+        // （说明这份文本在现版本上限下是做不到的，而不是玩家真有 1300 级）。
+        // 当前版本上限是 GameDefaults.PLAYER_LEVEL（310），超过就夹到上限并留一条提醒，让用户自己核对。
+        if (result.playerLevel > GameDefaults.PLAYER_LEVEL) {
+            if (Array.isArray(result.warnings)) {
+                result.warnings.push(`按文本反推的玩家等级是 ${result.playerLevel}，超过当前上限 ${GameDefaults.PLAYER_LEVEL}（这份文本可能有属性超过上限），已按 ${GameDefaults.PLAYER_LEVEL} 处理，请自行核对`);
+            }
+            result.playerLevel = GameDefaults.PLAYER_LEVEL;
+        }
 
         if (result.playerLevel < 200) {
             result.playerLevel = 200;

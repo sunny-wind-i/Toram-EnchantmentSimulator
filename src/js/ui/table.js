@@ -412,6 +412,9 @@ function updateTableContent() {
                     // 保存第一个和最后一个步骤的实际索引
                     cell.dataset.firstIndex = actualIndex;
                     cell.dataset.lastIndex = actualIndex + group.steps.length - 1;
+                    // 与普通行、展开行保持一致：单元格都带 data-property-id
+                    // （折叠行不能选中，所以以前没写；但统一数据集契约更不容易出错，也方便样式/调试）
+                    cell.dataset.propertyId = property.id;
 
                     switch (state.currentViewMode) {
                         case 'change':

@@ -71,7 +71,8 @@ export function showEditPropertyModal() {
     }
 
     // 查找对应的附魔属性
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
     if (!enchantment) {
         showMessage('未找到选中的属性');
         return;
@@ -148,7 +149,14 @@ export function setMinValue() {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 根据属性类型设置最小值（使用calAttrMinLimit函数）
@@ -201,7 +209,14 @@ export function decreaseValue() {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 获取上一步的属性值
@@ -268,7 +283,14 @@ export function increaseValue() {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 获取上一步的属性值
@@ -335,7 +357,14 @@ export function setMaxValue() {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 根据属性类型设置最大值（使用calAttrMaxLimit函数）
@@ -386,7 +415,14 @@ export function deleteValue() {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
 
     // 获取上一步的属性值
     let previousStepPropertyValue = 0;
@@ -427,7 +463,14 @@ export function onPropertyValueInput(event) {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 获取输入的值（输入框里显示的是实际值）
@@ -494,7 +537,14 @@ export function onPropertyValueChanged(event) {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 获取输入的值（输入框里显示的是实际值）
@@ -567,7 +617,14 @@ export function onPropertyValueSliderChange(event) {
     // 获取当前步骤和属性
     const stepIndex = parseInt(state.selectedCell.dataset.stepIndex);
     const step = state.enchantRecord.enchantmentSteps[stepIndex];
-    const enchantment = step.enchantments.find(e => e.property.id === propertyId);
+    // step 本身也可能取不到（索引过期）→ 一并做安全取值，别再抛未捕获异常
+    const enchantment = step ? step.enchantments.find(e => e.property.id === propertyId) : undefined;
+    // 选中的单元格可能已经「过期」了（切换附魔 / 导入 / 取消勾选属性之后，这一步里已经没有这个属性）
+    // 以前这里直接 enchantment.property 会抛未捕获异常，现在安静地关掉弹窗
+    if (!enchantment) {
+        closeEditPropertyModal();
+        return;
+    }
     const property = enchantment.property;
 
     // 获取滑块的值（滑块内部用内部值，这里不需要换算）

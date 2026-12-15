@@ -17,6 +17,11 @@ const PM = new PropertyManager();
 // 保证同一毫秒内批量生成步骤也不会撞号（配合 _generateStepId 里的时间戳）
 let stepIdSequence = 0;
 
+// 一次 importCustomData 最多接受多少步。
+// 编码格式本身允许 255 组 × 255 次 = 65025 步，同步跑在主线程上会假死一两分钟；
+// 正常使用远到不了这个量级（界面里重复次数上限 1000、导入文本上限 2000 步），这里只是兜底。
+const MAX_IMPORTED_STEPS = 10000;
+
 export default class EnchantRecord {
     /**
      * 创建一个新的附魔模拟实例
@@ -43,26 +48,34 @@ export default class EnchantRecord {
      * @param {string} [config.name="自定义附魔1"] - 附魔名称
      */
     constructor(config = {}) {
+        // 数值字段统一过一道"必须是有限数"的检查：
+        // NaN 一旦从配置进来会污染整条计算链（潜力、成功率、属性值全变 NaN），而且 NaN 的比较永远为 false，
+        // 上限/有效性的判断会全部失效。数字字符串（'310'）照旧按数字用，拿不到数字就回落默认值。
+        const num = (value, fallback) => {
+            const n = typeof value === 'string' ? Number(value) : value;
+            return Number.isFinite(n) ? n : fallback;
+        };
+
         // 基础信息（只出现一次的固定数据）
         this.equipmentType = config.equipmentType ?? EquipmentType.EQUIPMENT_TYPE_WEAPON; // 装备类型
-        this.playerLevel = config.playerLevel ?? GameDefaults.PLAYER_LEVEL; // 玩家等级
-        this.equipmentPotential = config.equipmentPotential ?? GameDefaults.EQUIPMENT_POTENTIAL; // 装备潜力值
-        this.baseEquipmentPotential = config.baseEquipmentPotential ?? GameDefaults.BASE_EQUIPMENT_POTENTIAL; // 装备基础潜力值
-        this.smithingLevel = config.smithingLevel ?? GameDefaults.SMITHING_LEVEL; // 玩家锻冶熟练度
-        this.anvilLevel = config.anvilLevel ?? GameDefaults.ANVIL_LEVEL; // 铁砧技能等级
-        this.masterEnhancement2Level = config.masterEnhancement2Level ?? GameDefaults.MASTER_ENHANCEMENT_2_LEVEL; // 大师级强化技术2技能等级
+        this.playerLevel = num(config.playerLevel, GameDefaults.PLAYER_LEVEL); // 玩家等级
+        this.equipmentPotential = num(config.equipmentPotential, GameDefaults.EQUIPMENT_POTENTIAL); // 装备潜力值
+        this.baseEquipmentPotential = num(config.baseEquipmentPotential, GameDefaults.BASE_EQUIPMENT_POTENTIAL); // 装备基础潜力值
+        this.smithingLevel = num(config.smithingLevel, GameDefaults.SMITHING_LEVEL); // 玩家锻冶熟练度
+        this.anvilLevel = num(config.anvilLevel, GameDefaults.ANVIL_LEVEL); // 铁砧技能等级
+        this.masterEnhancement2Level = num(config.masterEnhancement2Level, GameDefaults.MASTER_ENHANCEMENT_2_LEVEL); // 大师级强化技术2技能等级
 
         // 附魔名称
         this.name = config.name ?? GameDefaults.ENCHANTMENT_NAME;
 
         // 玩家"理解xx"技能等级（减少对应素材消耗量）
         this.understandingSkills = {
-            metal: config.understandingSkills?.metal ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,      // 理解金属
-            cloth: config.understandingSkills?.cloth ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,      // 理解布料
-            beast: config.understandingSkills?.beast ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,      // 理解兽品
-            wood: config.understandingSkills?.wood ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL,        // 理解木材
-            medicine: config.understandingSkills?.medicine ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL, // 理解药品
-            mana: config.understandingSkills?.mana ?? GameDefaults.UNDERSTANDING_SKILL_LEVEL         // 理解魔素
+            metal: num(config.understandingSkills?.metal, GameDefaults.UNDERSTANDING_SKILL_LEVEL),      // 理解金属
+            cloth: num(config.understandingSkills?.cloth, GameDefaults.UNDERSTANDING_SKILL_LEVEL),      // 理解布料
+            beast: num(config.understandingSkills?.beast, GameDefaults.UNDERSTANDING_SKILL_LEVEL),      // 理解兽品
+            wood: num(config.understandingSkills?.wood, GameDefaults.UNDERSTANDING_SKILL_LEVEL),        // 理解木材
+            medicine: num(config.understandingSkills?.medicine, GameDefaults.UNDERSTANDING_SKILL_LEVEL), // 理解药品
+            mana: num(config.understandingSkills?.mana, GameDefaults.UNDERSTANDING_SKILL_LEVEL)         // 理解魔素
         };
 
         // 选中的属性，保持选择顺序，最多8个
@@ -126,14 +139,32 @@ export default class EnchantRecord {
         // 创建附魔步骤对象
         const enchantmentStep = {
             id: stepId,
-            enchantments: step.enchantments.map(enchant => {
-                // 如果提供了property对象，则直接使用；否则根据propertyId获取属性对象
-                const property = enchant.property ?? PM.properties[enchant.propertyId];
-                return {
-                    property: property,
-                    value: enchant.value
-                };
-            }),
+            enchantments: (step.enchantments || [])
+                .map(enchant => {
+                    // 如果提供了property对象，则直接使用；否则根据propertyId获取属性对象
+                    const property = enchant.property ?? PM.properties[enchant.propertyId];
+                    return {
+                        property: property,
+                        value: enchant.value
+                    };
+                })
+                // 属性没定位到的条目（propertyId 为 null / 不存在的 id）直接跳过：
+                // 留在步骤里会在 MaterialCalculator / PotentialCalculator 里解引用 property.id 抛 TypeError，
+                // 整条导入就以"无法识别格式"告终。宁可不计这一条，也别整份数据导不进来。
+                .filter(item => {
+                    if (item.property) return true;
+                    console.warn('[附魔模拟器] 步骤里有属性没能定位到，已跳过该条');
+                    return false;
+                })
+                // 值必须是有限数：NaN / undefined 会一路污染潜力与成功率（而且 NaN 的比较永远为 false，
+                // 上限/有效性的判断会全部失效）
+                .map(item => {
+                    if (!Number.isFinite(item.value)) {
+                        console.warn('[附魔模拟器] 步骤里有非数值的属性值，已按 0 处理:', item.value);
+                        item.value = 0;
+                    }
+                    return item;
+                }),
             // 添加ignored和valid属性，默认值分别为false和true
             isIgnored: step.isIgnored !== undefined ? step.isIgnored : false, // 用户可以设置是否忽略该步骤
             isValid: true, // 默认为有效步骤
@@ -1007,8 +1038,25 @@ export default class EnchantRecord {
 
         let data = '';
 
+        // 很多字段在编码里只占 1 字节（最大 255），名称也是按字节截断的：
+        // 超范围的值只能写小 —— 但绝不能让这件事静默发生（存档/分享出去的数据会悄悄缩水），
+        // 所以把"哪些字段被截断了"记进 this.lastExportWarnings，由调用方提示用户
+        const truncated = [];
+        const toByte = (value, label) => {
+            const num = Number(value);
+            const safe = Number.isFinite(num) ? Math.round(num) : 0;
+            const clamped = Math.min(Math.max(safe, 0), 255);
+            if (Number.isFinite(num) && (num > 255 || num < 0)) {
+                truncated.push(`${label}（${num} → ${clamped}）`);
+            }
+            return clamped;
+        };
+
         // 附魔名称长度 (1字节)
         const nameLength = Math.min(this.name.length, 255);
+        if (this.name.length > 255) {
+            truncated.push(`附魔名称（${this.name.length} 字 → 前 255 字）`);
+        }
         data += String.fromCharCode(nameLength);
 
         // 附魔名称
@@ -1021,36 +1069,39 @@ export default class EnchantRecord {
 
         // 玩家等级 (2字节)
         const playerLevel = Math.min(Math.max(this.playerLevel, 0), 65535);
+        if (Number(this.playerLevel) > 65535) {
+            truncated.push(`玩家等级（${this.playerLevel} → 65535）`);
+        }
         data += String.fromCharCode((playerLevel >> 8) & 0xFF);
         data += String.fromCharCode(playerLevel & 0xFF);
 
         // 装备潜力 (1字节)
-        const equipmentPotential = Math.min(Math.max(this.equipmentPotential, 0), 255);
+        const equipmentPotential = toByte(this.equipmentPotential, '装备潜力');
         data += String.fromCharCode(equipmentPotential);
 
         // 锻冶熟练度 (1字节)
-        const smithingLevel = Math.min(Math.max(this.smithingLevel, 0), 255);
+        const smithingLevel = toByte(this.smithingLevel, '锻冶熟练度');
         data += String.fromCharCode(smithingLevel);
 
         // 装备基础潜力 (1字节)
-        const baseEquipmentPotential = Math.min(Math.max(this.baseEquipmentPotential, 0), 255);
+        const baseEquipmentPotential = toByte(this.baseEquipmentPotential, '装备基础潜力');
         data += String.fromCharCode(baseEquipmentPotential);
 
         // 铁砧技能等级 (1字节)
-        const anvilLevel = Math.min(Math.max(this.anvilLevel, 0), 255);
+        const anvilLevel = toByte(this.anvilLevel, '铁砧技能等级');
         data += String.fromCharCode(anvilLevel);
 
         // 大师级强化技术II技能等级 (1字节)
-        const masterEnhancement2Level = Math.min(Math.max(this.masterEnhancement2Level, 0), 255);
+        const masterEnhancement2Level = toByte(this.masterEnhancement2Level, '大师级强化技术II等级');
         data += String.fromCharCode(masterEnhancement2Level);
 
         // 理解素材技能等级 (6字节)
-        data += String.fromCharCode(Math.min(Math.max(this.understandingSkills.metal, 0), 255));
-        data += String.fromCharCode(Math.min(Math.max(this.understandingSkills.cloth, 0), 255));
-        data += String.fromCharCode(Math.min(Math.max(this.understandingSkills.beast, 0), 255));
-        data += String.fromCharCode(Math.min(Math.max(this.understandingSkills.wood, 0), 255));
-        data += String.fromCharCode(Math.min(Math.max(this.understandingSkills.medicine, 0), 255));
-        data += String.fromCharCode(Math.min(Math.max(this.understandingSkills.mana, 0), 255));
+        data += String.fromCharCode(toByte(this.understandingSkills.metal, '理解金属'));
+        data += String.fromCharCode(toByte(this.understandingSkills.cloth, '理解布料'));
+        data += String.fromCharCode(toByte(this.understandingSkills.beast, '理解兽品'));
+        data += String.fromCharCode(toByte(this.understandingSkills.wood, '理解木材'));
+        data += String.fromCharCode(toByte(this.understandingSkills.medicine, '理解药品'));
+        data += String.fromCharCode(toByte(this.understandingSkills.mana, '理解魔素'));
 
         // 导出选中的属性列表（保持顺序）
         // 选中属性数量 (1字节)
@@ -1066,13 +1117,36 @@ export default class EnchantRecord {
         // 对附魔步骤进行分组，将连续的重复步骤合并以减少数据大小
         const groupedSteps = this._groupRepeatedSteps(this.enchantmentSteps);
 
+        // 「组内重复次数」在编码里只占 1 字节（最大 255），所以超过 255 步的重复组必须先拆成多个组再写。
+        // 不拆的话超出的步数会在存档/导出时被静默丢掉（实测 1000 个相同步骤存档后只剩 282 个）。
+        // 拆分不改编码格式：读端会读到连续几个相同内容的组，还原出来的步骤与原来完全一致
+        const MAX_REPEAT_PER_GROUP = 255;
+        const exportGroups = [];
+        for (const group of groupedSteps) {
+            if (!group.isRepeated || group.count <= MAX_REPEAT_PER_GROUP) {
+                exportGroups.push(group);
+                continue;
+            }
+            let remaining = group.count;
+            while (remaining > 0) {
+                const take = Math.min(remaining, MAX_REPEAT_PER_GROUP);
+                exportGroups.push({ ...group, count: take });
+                remaining -= take;
+            }
+        }
+
         // 附魔步骤组数量 (1字节)
-        const groupCount = Math.min(groupedSteps.length, 255);
+        const groupCount = Math.min(exportGroups.length, 255);
+        if (exportGroups.length > 255) {
+            const kept = exportGroups.slice(0, 255).reduce((sum, g) => sum + g.count, 0);
+            const total = exportGroups.reduce((sum, g) => sum + g.count, 0);
+            truncated.push(`附魔步骤（组数超过 255 组，只保存了前 ${kept} 步，共 ${total} 步）`);
+        }
         data += String.fromCharCode(groupCount);
 
         // 附魔步骤组数据
         for (let i = 0; i < groupCount; i++) {
-            const group = groupedSteps[i];
+            const group = exportGroups[i];
 
             // 组类型和属性数量:
             // Bit 7: 是否为重复组 (1=重复组, 0=单步组)
@@ -1085,7 +1159,7 @@ export default class EnchantRecord {
 
             // 如果是重复组，记录重复次数 (1字节)
             if (isRepeatedGroup) {
-                const repeatCount = Math.min(group.count, 255);
+                const repeatCount = Math.min(group.count, MAX_REPEAT_PER_GROUP);
                 data += String.fromCharCode(repeatCount);
             }
 
@@ -1094,14 +1168,25 @@ export default class EnchantRecord {
                 const enchant = group.enchantments[j];
                 // 属性在选中列表中的索引 (1字节)
                 const propertyIndex = this.selectedProperties.findIndex(prop => prop.id === enchant.property.id);
+                // 找不到索引（正常流程不会有，除非步骤里的属性被从已选列表里拿掉了）时，
+                // 原先会写 255 —— 读回来就变成错位的属性值。这里记一条提示，不再让这事静默
+                if (propertyIndex < 0) {
+                    truncated.push('有步骤里的属性不在已选属性列表中（那条属性值可能读不回来）');
+                }
                 data += String.fromCharCode(propertyIndex & 0xFF);
 
                 // 属性值编码 (2字节，支持负数)
                 const value = Math.min(Math.max(enchant.value, -32768), 32767);
+                if (enchant.value > 32767 || enchant.value < -32768) {
+                    truncated.push(`属性值（${enchant.value} → ${value}）`);
+                }
                 data += String.fromCharCode((value >> 8) & 0xFF);
                 data += String.fromCharCode(value & 0xFF);
             }
         }
+
+        // 把本次导出里发生的截断/异常情况留给调用方（存档与导出提示用）
+        this.lastExportWarnings = truncated;
 
         // 使用自定义Base64编码，包含版本前缀
         return versionPrefix + this._customBase64Encode(data);
@@ -1196,6 +1281,10 @@ export default class EnchantRecord {
      * @param {string} encodedData - 编码后的数据字符串
      */
     importCustomData(encodedData) {
+        // 导入过程中的提醒（例如步骤被截断）；调用方读 this.lastImportWarnings 决定要不要提示用户
+        const importWarnings = [];
+        let importedStepCount = 0;
+        this.lastImportWarnings = importWarnings;
         try {
             // 检查版本号
             if (!encodedData || encodedData.length < 1) {
@@ -1217,59 +1306,69 @@ export default class EnchantRecord {
 
             let offset = 0;
 
+            // 读一个字节；越界就直接报错。
+            // 以前是直接 data.charCodeAt(offset++)：数据被截断/损坏时读到的是 NaN，
+            // 于是"导入成功"却产出一个全是 NaN 的记录（界面上接着一路 NaN，还会被存档写进 localStorage）。
+            const readByte = () => {
+                if (offset >= data.length) {
+                    throw new Error('导入数据不完整');
+                }
+                return data.charCodeAt(offset++);
+            };
+
             // 附魔名称长度
-            const nameLength = data.charCodeAt(offset++);
+            const nameLength = readByte();
 
             // 附魔名称
             this.name = '';
             for (let i = 0; i < nameLength; i++) {
-                this.name += String.fromCharCode(data.charCodeAt(offset++));
+                this.name += String.fromCharCode(readByte());
             }
 
             // 装备类型
-            const equipmentTypeCode = data.charCodeAt(offset++);
+            const equipmentTypeCode = readByte();
             this.equipmentType = equipmentTypeCode === 0 ?
                 EquipmentType.EQUIPMENT_TYPE_WEAPON :
                 EquipmentType.EQUIPMENT_TYPE_ARMOR;
 
             // 玩家等级
-            const playerLevelHigh = data.charCodeAt(offset++);
-            const playerLevelLow = data.charCodeAt(offset++);
+            const playerLevelHigh = readByte();
+            const playerLevelLow = readByte();
             this.playerLevel = (playerLevelHigh << 8) | playerLevelLow;
 
             // 装备潜力
-            this.equipmentPotential = data.charCodeAt(offset++);
+            this.equipmentPotential = readByte();
 
             // 锻冶熟练度
-            this.smithingLevel = data.charCodeAt(offset++);
+            this.smithingLevel = readByte();
 
             // 装备基础潜力
-            this.baseEquipmentPotential = data.charCodeAt(offset++);
+            this.baseEquipmentPotential = readByte();
 
             // 铁砧技能等级
-            this.anvilLevel = data.charCodeAt(offset++);
+            this.anvilLevel = readByte();
 
             // 大师级强化技术II技能等级
-            this.masterEnhancement2Level = data.charCodeAt(offset++);
+            this.masterEnhancement2Level = readByte();
 
             // 理解素材技能等级
             this.understandingSkills = {
-                metal: data.charCodeAt(offset++),
-                cloth: data.charCodeAt(offset++),
-                beast: data.charCodeAt(offset++),
-                wood: data.charCodeAt(offset++),
-                medicine: data.charCodeAt(offset++),
-                mana: data.charCodeAt(offset++)
+                metal: readByte(),
+                cloth: readByte(),
+                beast: readByte(),
+                wood: readByte(),
+                medicine: readByte(),
+                mana: readByte()
             };
 
             // 导入选中的属性列表（保持顺序）
-            const selectedPropertiesCount = data.charCodeAt(offset++);
+            const selectedPropertiesCount = readByte();
             this.selectedProperties = [];
 
             // 创建一个临时数组存储属性ID，稍后转换为属性对象
             const selectedPropertyIds = [];
             for (let i = 0; i < selectedPropertiesCount; i++) {
-                const propertyIdCode = data.charCodeAt(offset++);
+                const propertyIdCode = readByte();
                 const propertyId = this._getPropertyIdFromCode(propertyIdCode);
                 if (propertyId !== 'Unknown') {
                     selectedPropertyIds.push(propertyId);
@@ -1285,13 +1384,13 @@ export default class EnchantRecord {
             }
 
             // 附魔步骤组数量
-            const groupCount = data.charCodeAt(offset++);
+            const groupCount = readByte();
 
             // 附魔步骤组数据
             this.enchantmentSteps = [];
             for (let i = 0; i < groupCount; i++) {
                 // 组类型和属性数量
-                const groupFlag = data.charCodeAt(offset++);
+                const groupFlag = readByte();
                 const isRepeatedGroup = (groupFlag & 128) !== 0;
                 const isIgnored = (groupFlag & 64) !== 0;
                 const enchantmentCount = groupFlag & 63;
@@ -1299,17 +1398,17 @@ export default class EnchantRecord {
                 // 如果是重复组，读取重复次数
                 let repeatCount = 1;
                 if (isRepeatedGroup) {
-                    repeatCount = data.charCodeAt(offset++);
+                    repeatCount = readByte();
                 }
 
                 // 读取属性数据构建模板步骤
                 const templateStepEnchantments = [];
                 for (let j = 0; j < enchantmentCount; j++) {
                     // 属性在选中列表中的索引
-                    const propertyIndex = data.charCodeAt(offset++);
+                    const propertyIndex = readByte();
                     // 属性值
-                    const valueHigh = data.charCodeAt(offset++);
-                    const valueLow = data.charCodeAt(offset++);
+                    const valueHigh = readByte();
+                    const valueLow = readByte();
                     const value = (valueHigh << 8) | valueLow;
                     // 处理负数
                     const signedValue = (value & 0x8000) ? value - 0x10000 : value;
@@ -1325,7 +1424,15 @@ export default class EnchantRecord {
                 }
 
                 // 根据模板步骤和重复次数创建实际步骤
-                for (let r = 0; r < repeatCount; r++) {
+                // 一个手工构造的码最多能写 255 组 × 255 次 = 65025 步：同步跑在主线程上会假死一两分钟
+                // （每步都要重算 + 累计耗材）。真实使用远到不了这个量级，这里用总步数上限兜底，超了就截断并记警告。
+                const allowedCount = Math.min(repeatCount, MAX_IMPORTED_STEPS - importedStepCount);
+                if (allowedCount < repeatCount) {
+                    importWarnings.push(`这份数据里的步骤太多（超过 ${MAX_IMPORTED_STEPS} 步），只导入了前面的部分`);
+                }
+                if (allowedCount <= 0) break;
+
+                for (let r = 0; r < allowedCount; r++) {
                     const step = {
                         id: this._generateStepId(),
                         enchantments: [],
@@ -1351,14 +1458,18 @@ export default class EnchantRecord {
                     }
 
                     // 应用模板步骤的属性值
+                    // 用 += 而不是 =：同一层里同一个属性可能被写了两条（比如公式文本「力量+2、力量+3」），
+                    // 导出码里就是同一个属性索引出现两次；以前用 = 会被后一条覆盖（+2 直接丢掉），
+                    // 存档再读回来值就少了。这里是归零后累加，所以正常情况下与赋值等价。
                     for (const templateEnchant of templateStepEnchantments) {
                         const enchant = step.enchantments.find(e => e.property.id === templateEnchant.propertyId);
                         if (enchant) {
-                            enchant.value = templateEnchant.value;
+                            enchant.value += templateEnchant.value;
                         }
                     }
 
                     this.enchantmentSteps.push(step);
+                    importedStepCount++;
                 }
             }
 
@@ -1368,6 +1479,7 @@ export default class EnchantRecord {
             console.log('方法2 解析失败:', error.message);
             throw new Error('导入数据格式错误');
         }
+        this.lastImportWarnings = importWarnings;
     }
 
     /**
@@ -1422,15 +1534,18 @@ export default class EnchantRecord {
 
         while (i < utf8Bytes.length) {
             const byte1 = utf8Bytes[i++];
-            const byte2 = i < utf8Bytes.length ? utf8Bytes[i++] : 0;
-            const byte3 = i < utf8Bytes.length ? utf8Bytes[i++] : 0;
+            const byte2 = i < utf8Bytes.length ? utf8Bytes[i++] : -1;
+            const byte3 = i < utf8Bytes.length ? utf8Bytes[i++] : -1;
 
-            const bitmap = (byte1 << 16) | (byte2 << 8) | byte3;
+            const bitmap = (byte1 << 16) | ((byte2 < 0 ? 0 : byte2) << 8) | (byte3 < 0 ? 0 : byte3);
 
+            // 补位按标准 base64 写 '='：原来写的是"用 0 位算出来的真实字符"，
+            // 解码端又把 '=' 全删掉 → 编解码不互逆、末尾多解出几个 \u0000 字节。
+            // 换成 '=' 之后字节数精确、截断检测也更准；老码（末尾是补出来的真实字符）照样能读。
             result += base64Chars.charAt((bitmap >> 18) & 63);
             result += base64Chars.charAt((bitmap >> 12) & 63);
-            result += (i - 1 < utf8Bytes.length) ? base64Chars.charAt((bitmap >> 6) & 63) : '=';
-            result += (i - 2 < utf8Bytes.length) ? base64Chars.charAt(bitmap & 63) : '=';
+            result += byte2 < 0 ? '=' : base64Chars.charAt((bitmap >> 6) & 63);
+            result += byte3 < 0 ? '=' : base64Chars.charAt(bitmap & 63);
         }
 
         return result;
@@ -1444,20 +1559,26 @@ export default class EnchantRecord {
      */
     _customBase64Decode(data) {
         const base64Chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-        let result = '';
+
+        // 严格解码：合法的码只含 A-Za-z0-9+/ 加结尾的 '='（编码端不足 3 字节时按标准 base64 补 '='）。
+        // 以前这里遇到"字符不够"就补 0（相当于补字符 'A'）：被截断的码照样能解码，还多出几个字节，
+        // 于是出现"导入成功但数值是错的"（分享码少复制几位，玩家拿到的就是一份算错的附魔）。
+        // 现在带非法字符、或去掉 '=' 后长度 % 4 === 1（标准 base64 里不可能出现）直接报错。
+        const clean = data.replace(/=+$/, '');
+        if (/[^A-Za-z0-9+/]/.test(clean) || clean.length % 4 === 1) {
+            throw new Error('导入数据格式错误');
+        }
+
         let i = 0;
-
-        // 移除填充字符
-        data = data.replace(/=/g, '');
-
         const bytes = [];
-        while (i < data.length) {
-            const char1 = base64Chars.indexOf(data.charAt(i++));
-            const char2 = base64Chars.indexOf(data.charAt(i++));
-            const char3 = (i < data.length) ? base64Chars.indexOf(data.charAt(i++)) : 0;
-            const char4 = (i < data.length) ? base64Chars.indexOf(data.charAt(i++)) : 0;
+        while (i < clean.length) {
+            const char1 = base64Chars.indexOf(clean.charAt(i++));
+            const char2 = base64Chars.indexOf(clean.charAt(i++));
+            const char3 = (i < clean.length) ? base64Chars.indexOf(clean.charAt(i++)) : -1;
+            const char4 = (i < clean.length) ? base64Chars.indexOf(clean.charAt(i++)) : -1;
 
-            const bitmap = (char1 << 18) | (char2 << 12) | (char3 << 6) | char4;
+            const bitmap = (char1 << 18) | (char2 << 12) |
+                ((char3 < 0 ? 0 : char3) << 6) | (char4 < 0 ? 0 : char4);
 
             bytes.push((bitmap >> 16) & 0xFF);
             if (char3 !== -1) bytes.push((bitmap >> 8) & 0xFF);

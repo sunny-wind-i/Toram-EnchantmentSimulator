@@ -8,7 +8,7 @@ import { state } from '../app/state.js';
 import EquipmentType from '../modules/EquipmentType.js';
 import EnchantRecord from '../modules/EnchantRecord.js';
 import EnchantProperties from '../modules/EnchantProperties.js';
-import FormulaParser from '../modules/FormulaParser.js';
+import FormulaParser, { MAX_REPEATED_STEPS, MAX_PARSED_STEPS } from '../modules/FormulaParser.js';
 import GameDefaults from '../modules/GameDefaults.js';
 import { attrNumToActualNum } from '../modules/PotentialCalculator.js';
 import EnchantType from '../modules/EnchantType.js';
@@ -206,6 +206,8 @@ export function tryParseImportText(text) {
             // 解析步骤
             const allPropertyIds = new Set();
             const stepDataList = [];
+            // 解析过程中的提醒（截断之类），会跟解析结果一起返回、显示在导入预览里
+            const importWarnings = [];
 
             equipment.steps.forEach((step, stepIndex) => {
                 if (!step.stats || step.stats.length === 0) return;
@@ -240,7 +242,13 @@ export function tryParseImportText(text) {
                         // 例如：value=26，step=2，则生成 13 个步骤，每个步骤的变化值都是 +2
                         const targetValue = Math.abs(stat.value);
                         const sign = stat.value >= 0 ? 1 : -1;
-                        const stepsCount = Math.ceil(targetValue / stepSize);
+                        let stepsCount = Math.ceil(targetValue / stepSize);
+                        // 步数上限：JSON 里 value 写得很大、或 step 写得很小（比如 0.001）时 stepsCount 会变成天文数字，
+                        // 原来的 for 循环会生成海量步骤把标签页拖死（实测内存溢出）→ 截断并提示
+                        if (!Number.isFinite(stepsCount) || stepsCount > MAX_REPEATED_STEPS) {
+                            importWarnings.push(`布偶格式里有一项需要 ${stepsCount} 步，已只保留前 ${MAX_REPEATED_STEPS} 步`);
+                            stepsCount = MAX_REPEATED_STEPS;
+                        }
                         const fixedStepValue = stepSize * sign; // 每次附魔的变化值固定为 stepSize
 
                         for (let s = 0; s < stepsCount; s++) {
@@ -304,24 +312,46 @@ export function tryParseImportText(text) {
 
             // 设置选中的属性
             const selectedProps = [];
+            const selectedIdSet = new Set();
+            const droppedProps = [];
             allPropertyIds.forEach(propId => {
                 const prop = state.propertyManager.getProperty(propId);
-                if (prop) {
-                    selectedProps.push(prop);
+                if (!prop) return;
+                // 跟公式文本那条路一样：模拟器最多 8 个属性，多出来的既看不到也存不进存档
+                // （留在步骤里会导致导出码写索引 255 → 值被静默丢掉）
+                if (selectedProps.length >= 8) {
+                    droppedProps.push(prop.nameChsFull + (prop.isPercentage ? '(%)' : ''));
+                    return;
                 }
+                selectedProps.push(prop);
+                selectedIdSet.add(prop.id);
             });
+            if (droppedProps.length > 0) {
+                importWarnings.push(`这份数据有超过 8 个属性，模拟器最多支持 8 个，已忽略：${droppedProps.join('、')}`);
+            }
             tempRecord.setSelectedProperties(selectedProps);
 
             // 添加步骤
+            // 总步数也限流（上面每项最多 MAX_REPEATED_STEPS，但一项接一项累加还是可能很多）
+            let addedSteps = 0;
+            let stepsTruncated = false;
             stepDataList.forEach(stepEnchantments => {
+                if (addedSteps >= MAX_PARSED_STEPS) {
+                    stepsTruncated = true;
+                    return;
+                }
                 const stepData = {
-                    enchantments: stepEnchantments.map(e => ({
-                        property: state.propertyManager.getProperty(e.propertyId),
-                        value: e.value
-                    }))
+                    // 只保留已选中的属性（超出 8 个被忽略的、以及找不到属性的，都不要再塞进步骤）
+                    enchantments: stepEnchantments
+                        .map(e => ({ property: state.propertyManager.getProperty(e.propertyId), value: e.value }))
+                        .filter(e => e.property && selectedIdSet.has(e.property.id))
                 };
                 tempRecord.addEnchantmentStep(stepData);
+                addedSteps++;
             });
+            if (stepsTruncated) {
+                importWarnings.push(`这份数据里的步骤太多（超过 ${MAX_PARSED_STEPS} 步），只导入了前面的部分`);
+            }
 
             // 确定缺失的字段
             const missingFields = [];
@@ -341,7 +371,8 @@ export function tryParseImportText(text) {
                 record: tempRecord,
                 hasFullInfo: false,
                 missingFields: missingFields,
-                rawData: parsed
+                rawData: parsed,
+                warnings: importWarnings
             };
         }
     } catch (e) {
@@ -367,23 +398,45 @@ export function tryParseImportText(text) {
                     });
                 });
 
+                // 解析出来但"没定位到属性"的条目（比如属性觉醒没写 ｜NNpt、判不出原/非原）：
+                // 以前它的 propertyId 是 null，映射成 undefined 再交给 addEnchantmentStep，会在 MaterialCalculator 里抛
+                // TypeError，整条导入以"无法识别格式"告终。这里先挑出来，跳过并提示用户。
+                const unresolvedElementAwakening = parseResult.unresolvedElementAwakening;
+                const warningList = [];
+
                 const selectedProps = [];
+                const selectedIdSet = new Set();
+                const droppedProps = [];
                 allPropertyIds.forEach(propId => {
                     const prop = state.propertyManager.getProperty(propId);
-                    if (prop) {
-                        selectedProps.push(prop);
+                    if (!prop) return;
+                    // 模拟器最多只支持 8 个属性（setSelectedProperties 会截断），
+                    // 超出的属性既看不到、也存不进存档；以前它们会留在步骤里 → 导出码写索引 255 → 值被静默丢掉
+                    if (selectedProps.length >= 8) {
+                        droppedProps.push(prop.nameChsFull + (prop.isPercentage ? '(%)' : ''));
+                        return;
                     }
+                    selectedProps.push(prop);
+                    selectedIdSet.add(prop.id);
                 });
+                if (droppedProps.length > 0) {
+                    warningList.push(`这份数据有超过 8 个属性，模拟器最多支持 8 个，已忽略：${droppedProps.join('、')}`);
+                }
+                if (unresolvedElementAwakening) {
+                    warningList.push('有一项属性觉醒没写「｜NNpt」，无法判断是原属性还是非原属性；请导入后手动补上');
+                }
                 tempRecord.setSelectedProperties(selectedProps);
 
-                // 添加步骤
+                // 添加步骤（只保留已选中的属性；没定位到属性的条目跳过）
                 config.stepData.forEach(stepData => {
-                    const step = {
-                        enchantments: stepData.enchantments.map(e => ({
-                            property: state.propertyManager.getProperty(e.propertyId),
-                            value: e.value
-                        }))
-                    };
+                    const enchantments = [];
+                    stepData.enchantments.forEach(e => {
+                        const property = state.propertyManager.getProperty(e.propertyId);
+                        if (!property) return;                          // propertyId 为 null / 不存在
+                        if (!selectedIdSet.has(property.id)) return;    // 超出 8 个被忽略的属性
+                        enchantments.push({ property, value: e.value });
+                    });
+                    const step = { enchantments };
                     tempRecord.addEnchantmentStep(step);
                 });
 
@@ -421,7 +474,9 @@ export function tryParseImportText(text) {
                     record: tempRecord,
                     hasFullInfo: missingFields.length === 0,
                     missingFields: missingFields,
-                    rawData: text
+                    rawData: text,
+                    // 解析器截断步骤时的提醒 + 上面"属性超过 8 个 / 属性觉醒未判定"的提醒，都交给导入预览显示
+                    warnings: [...(parseResult.warnings || []), ...warningList]
                 };
             }
         }
@@ -745,6 +800,12 @@ export function fillImportPreview(parseResult) {
             resultText += `单条成功率｜${singleRateText}%`;
         } else {
             resultText += `单条成功率｜N/A`;
+        }
+
+        // 解析/截断提醒：写进预览文本末尾，让用户知道有内容被截掉了（不然会以为导入的是完整数据）
+        const warnings = (parseResult && Array.isArray(parseResult.warnings)) ? parseResult.warnings : [];
+        if (warnings.length > 0) {
+            resultText += '\n\n⚠️ ' + warnings.join('\n⚠️ ');
         }
 
         finalResultContainer.textContent = resultText;
@@ -1207,10 +1268,16 @@ export function exportOriginalAndCopy() {
         return;
     }
 
+    // 编码里有 1 字节上限的字段：超出范围的值会被写小 → 导出时也要说清楚，别让分享出去的码悄悄缩水
+    const exportWarnings = state.enchantRecord.lastExportWarnings || [];
+    const warningNote = exportWarnings.length > 0
+        ? `（注意：${exportWarnings.join('、')} 超出可保存范围，已按上限写入）`
+        : '';
+
     // 复制交给统一的 copyTextToClipboard（内部会先试 Clipboard API，再退回 execCommand，并告诉我们到底成没成）
     copyTextToClipboard(exportedData).then(copied => {
         if (copied) {
-            showMessage('导出代码已复制到剪贴板');
+            showMessage('导出代码已复制到剪贴板' + warningNote);
             closeExportModal();
         } else {
             // 复制没成功时不要关弹窗，也别谎报成功

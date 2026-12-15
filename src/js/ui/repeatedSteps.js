@@ -10,6 +10,11 @@ import { groupRepeatedSteps, updateDisplay } from './table.js';
 import { showMessage } from './dom.js';
 import { saveCurrentEnchantment } from './enchantmentList.js';
 
+// 重复次数上限（与输入框上的 max="1000" 一致）。
+// 必须在这里再卡一道：max 属性只能限制上下箭头，手输 999999 一样进得来，
+// 而确认按钮会按次数补建步骤 —— 之前没有上限，输个大数会把内存吃光、页面卡死。
+const MAX_REPEAT_COUNT = 1000;
+
 // 显示编辑折叠重复步骤的模态框
 export function showEditRepeatedStepsModal(groupIndex) {
     // 获取分组后的步骤
@@ -137,10 +142,10 @@ function bindEditRepeatedStepsEvents() {
         updateRepeatedStepActualValues();
     };
 
-    // 重复次数增加按钮
+    // 重复次数增加按钮（加到上限就不再往上走，与输入框 max 一致）
     increaseRepeatCountBtn.onclick = function () {
         const currentValue = parseInt(repeatCountInput.value) || 1;
-        repeatCountInput.value = currentValue + 1;
+        repeatCountInput.value = Math.min(MAX_REPEAT_COUNT, currentValue + 1);
         updateRepeatedStepActualValues();
     };
 
@@ -282,9 +287,12 @@ function updateRepeatedSteps() {
     // 获取新的重复次数
     // 至少 1 步：输入框的 min 拦不住手输的负数（parseInt('-3') = -3），
     // 不钳制的话下面按 "要删的步数 = 组内步数 - 负数" 去删，会越界取到 undefined 抛错，
-    // 而且抛错前已经删掉了组里的步骤
+    // 而且抛错前已经删掉了组里的步骤。
+    // 同时要有上限：确认时会按次数补建步骤，输个大数（max 属性拦不住手输）会把页面卡死
     const repeatCountInput = document.getElementById('repeatCountInput');
-    const newCount = Math.max(1, parseInt(repeatCountInput.value) || 1);
+    const rawCount = parseInt(repeatCountInput.value) || 1;
+    const newCount = Math.min(MAX_REPEAT_COUNT, Math.max(1, rawCount));
+    const repeatCountClamped = rawCount > MAX_REPEAT_COUNT;
 
     // 获取新的属性值
     const propertyInputs = document.querySelectorAll('.property-value-input');
@@ -382,7 +390,10 @@ function updateRepeatedSteps() {
     // 清空当前编辑的组信息
     state.currentEditingGroup = null;
 
-    showMessage('重复步骤更新成功');
+    // 次数被上限钳制过的话，最终提示里要写出来（否则用户只会看到"更新成功"，不知道自己填的数被改了）
+    showMessage(repeatCountClamped
+        ? `重复次数最多 ${MAX_REPEAT_COUNT}，已按 ${MAX_REPEAT_COUNT} 处理，重复步骤已更新`
+        : '重复步骤更新成功');
 }
 
 // 切换重复步骤的忽略状态
