@@ -2125,9 +2125,6 @@ function bindEvents() {
         mobileSelectPropertiesBtn.addEventListener('click', showPropertySelection);
     }
 
-    // 更多配置事件 (桌面端)
-    bindEvent('moreConfigBtn', 'click', showMoreConfig);
-
     // 更多配置事件 (移动端)
     const mobileMoreConfigBtn = document.getElementById('moreConfigBtnMobile');
     if (mobileMoreConfigBtn) {
@@ -2137,7 +2134,6 @@ function bindEvents() {
     // 关闭更多配置弹窗事件
     bindSelectorEvent('#moreConfigModal .close', 'click', closeMoreConfig);
     // 属性选择事件
-    bindEvent('selectPropertiesBtn', 'click', showPropertySelection);
     bindEvent('confirmPropertiesBtn', 'click', confirmProperties);
     bindSelectorEvent('#propertySelectionModal .close', 'click', closePropertySelection);
 
@@ -2230,10 +2226,6 @@ function bindEvents() {
     bindEvent('undoBtn', 'click', undoStep);
     bindEvent('clearBtn', 'click', showClearOptions);
     bindEvent('deleteRow', 'click', deleteStep);
-    bindEvent('addStepMenuBtn', 'click', showAddStepOptions);
-    bindEvent('copyStepBtn', 'click', copyStep);
-    bindEvent('pasteStepBtn', 'click', showPasteStepOptions);
-    bindEvent('toggleIgnoreBtn', 'click', toggleIgnoreStep);
 
     // 清空选项事件
     bindSelectorEvent('#clearOptionsModal .close', 'click', closeClearOptions);
