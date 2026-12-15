@@ -1194,12 +1194,19 @@ body {
     font-size: 15px;
 }
 
-/* 「属性值」栏目上方的实际值说明：写法同双击单元格弹窗那一行，一个属性一行 */
+/* 「属性值」栏目上方的实际值说明：与双击单元格弹窗里的"实际值"那一栏同样式
+   （灰底 + 边框 + 圆角 + 粗体居中，见 .actual-value-display），一个属性一行 */
 #editRepeatedStepsModal .repeated-steps-actual-summary {
-    font-size: 13px;
-    color: #555;
-    line-height: 1.5;
-    padding: 10px 12px 4px;
+    margin: 10px 0 4px;
+    padding: 12px 15px;
+    background-color: #f5f5f5;
+    border: 1px solid #eee;
+    border-radius: 6px;
+    color: #333;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.6;
+    text-align: center;
 }
 
 #editRepeatedStepsModal .repeated-steps-actual-line {
