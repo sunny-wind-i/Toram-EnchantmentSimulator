@@ -2209,7 +2209,6 @@ function bindEvents() {
     bindSelectorEvent('#clearOptionsModal .close', 'click', closeClearOptions);
     bindEvent('clearCellBtn', 'click', clearCell);
     bindEvent('clearStepBtn', 'click', clearStepValues);
-    // document.getElementById('deleteStepBtn').addEventListener('click', deleteStep);
     bindEvent('deleteEmptyStepsBtn', 'click', deleteEmptySteps);
     bindEvent('deleteAllStepsBtn', 'click', deleteAllSteps);
 
