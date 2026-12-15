@@ -3222,7 +3222,9 @@ function updateTableContent() {
             controlCell.dataset.groupIndex = groupIndex;
 
             // 检查是否展开显示
-            const isExpanded = !!expandedGroups[groupIndex];
+            // 展开状态按"组内步骤 id"记：组下标会随增删/粘贴步骤而变化，
+            // 用组下标做 key 会让展开状态指到别的组（展开的组自己收起、没点过的组突然展开）
+            const isExpanded = group.steps.some(step => expandedGroups[step.id]);
 
             // 设置初始状态文本
             if (isExpanded) {
@@ -3234,16 +3236,20 @@ function updateTableContent() {
             // 添加点击事件来切换展开/折叠状态
             controlCell.addEventListener('click', function (e) {
                 e.stopPropagation();
-                const groupIdx = this.dataset.groupIndex;
 
-                // 切换展开状态
-                if (expandedGroups[groupIdx]) {
-                    delete expandedGroups[groupIdx];
-                    this.textContent = `↓ 以下步骤重复${group.count}次 (点击展开)`;
-                } else {
-                    expandedGroups[groupIdx] = true;
-                    this.textContent = `↑ 以下步骤重复${group.count}次 (点击折叠)`;
-                }
+                // 切换展开状态：按组内步骤 id 记（不能用组下标 —— 增删步骤后下标会变）
+                const wasExpanded = group.steps.some(step => expandedGroups[step.id]);
+                group.steps.forEach(step => {
+                    if (wasExpanded) {
+                        delete expandedGroups[step.id];
+                    } else {
+                        expandedGroups[step.id] = true;
+                    }
+                });
+
+                this.textContent = wasExpanded
+                    ? `↓ 以下步骤重复${group.count}次 (点击展开)`
+                    : `↑ 以下步骤重复${group.count}次 (点击折叠)`;
 
                 updateTableContent(); // 重新渲染表格
             });
@@ -4889,8 +4895,11 @@ function updateRepeatedSteps() {
     if (!currentEditingGroup) return;
 
     // 获取新的重复次数
+    // 至少 1 步：输入框的 min 拦不住手输的负数（parseInt('-3') = -3），
+    // 不钳制的话下面按 "要删的步数 = 组内步数 - 负数" 去删，会越界取到 undefined 抛错，
+    // 而且抛错前已经删掉了组里的步骤
     const repeatCountInput = document.getElementById('repeatCountInput');
-    const newCount = parseInt(repeatCountInput.value) || 1;
+    const newCount = Math.max(1, parseInt(repeatCountInput.value) || 1);
 
     // 获取新的属性值
     const propertyInputs = document.querySelectorAll('.property-value-input');
@@ -5338,7 +5347,10 @@ function addStepAbove() {
     steps.splice(stepIndex, 0, newStep);
 
     // 重新添加所有步骤以触发重新计算
+    // 带上原有步骤的 id：步骤 id 是"这一步"的身份标识（重复步骤的展开状态按步骤 id 记），
+    // 整体重建时必须保留；新插入的步骤没有 id，由 addEnchantmentStep 自动生成
     const stepsData = steps.map(step => ({
+        id: step.id,
         isIgnored: step.isIgnored, // 保留步骤的忽略状态（与 addStepBelow 保持一致）
         enchantments: step.enchantments.map(enchant => ({
             property: enchant.property,
@@ -5391,7 +5403,10 @@ function addStepBelow() {
     steps.splice(stepIndex + 1, 0, newStep);
 
     // 重新添加所有步骤以触发重新计算
+    // 带上原有步骤的 id：步骤 id 是"这一步"的身份标识（重复步骤的展开状态按步骤 id 记），
+    // 整体重建时必须保留；新插入的步骤没有 id，由 addEnchantmentStep 自动生成
     const stepsData = steps.map(step => ({
+        id: step.id,
         enchantments: step.enchantments.map(enchant => ({
             property: enchant.property,
             value: enchant.value
@@ -5527,7 +5542,10 @@ function pasteStepAbove() {
     steps.splice(stepIndex, 0, ...stepsToPaste);
 
     // 重新添加所有步骤以触发重新计算
+    // 带上原有步骤的 id：步骤 id 是"这一步"的身份标识（重复步骤的展开状态按步骤 id 记），
+    // 整体重建时必须保留；新插入的步骤没有 id，由 addEnchantmentStep 自动生成
     const stepsData = steps.map(step => ({
+        id: step.id,
         enchantments: step.enchantments.map(enchant => ({
             property: enchant.property,
             value: enchant.value
@@ -5601,7 +5619,10 @@ function pasteStepBelow() {
     steps.splice(stepIndex + 1, 0, ...stepsToPaste);
 
     // 重新添加所有步骤以触发重新计算
+    // 带上原有步骤的 id：步骤 id 是"这一步"的身份标识（重复步骤的展开状态按步骤 id 记），
+    // 整体重建时必须保留；新插入的步骤没有 id，由 addEnchantmentStep 自动生成
     const stepsData = steps.map(step => ({
+        id: step.id,
         enchantments: step.enchantments.map(enchant => ({
             property: enchant.property,
             value: enchant.value
