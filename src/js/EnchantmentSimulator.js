@@ -4686,10 +4686,7 @@ function showEditRepeatedStepsModal(groupIndex) {
         const propertyItem = document.createElement('div');
         propertyItem.className = 'property-item';
         propertyItem.innerHTML = `
-            <div class="property-label">
-                <span class="property-name">${property.nameChsAbbr}${property.isPercentage ? '(%)' : ''}</span>
-                <div class="property-actual-lines" data-property-id="${property.id}"></div>
-            </div>
+            <span class="property-name">${property.nameChsAbbr}${property.isPercentage ? '(%)' : ''}</span>
             <div class="value-controls">
                 <input type="number" class="property-value-input" 
                        data-property-id="${property.id}" 
@@ -4819,29 +4816,40 @@ function bindEditRepeatedStepsEvents() {
     };
 }
 
-// 刷新「编辑重复步骤」弹窗里每个属性的实际值预览
-// 写法和双击单元格时那一行一样（属性名 实际值 → 实际值），
-// 只是重复步骤可能有好几个，所以一步一行写出来，全部用换算后的实际值
+// 刷新「编辑重复步骤」弹窗里「属性值」栏目上方的实际值说明
+// 写法与双击单元格弹窗里那一行一致（属性全名 起始实际值 → 结束实际值），
+// 写的是整个重复组的总变化；同时有多个属性在重复就一行一个属性
 function updateRepeatedStepActualValues() {
     if (!currentEditingGroup) return;
 
-    // 重复次数至少按 1 步算（输入为空/负数时不让预览乱掉）
+    const propertiesContainer = document.getElementById('repeatedStepProperties');
+    if (!propertiesContainer) return;
+    const section = propertiesContainer.parentElement;
+    if (!section) return;
+
+    // 「属性值」标题上方放一个说明块（第一次打开时创建，之后复用）
+    let summary = section.querySelector('.repeated-steps-actual-summary');
+    if (!summary) {
+        summary = document.createElement('div');
+        summary.className = 'repeated-steps-actual-summary';
+        section.insertBefore(summary, section.querySelector('h3'));
+    }
+
+    // 重复次数至少按 1 步算（输入为空/负数时不让说明乱掉）
     const repeatCount = Math.max(1, parseInt(document.getElementById('repeatCountInput').value) || 1);
-    // 组内只要被忽略，整组就不生效
+    // 组内只要被忽略，整组就不生效（实际值不会变）
     const isIgnored = currentEditingGroup.steps.some(step => step.isIgnored);
 
     // 组内第一步在整个附魔记录里的实际索引
     const steps = enchantRecord.enchantmentSteps;
     const firstIndex = steps.findIndex(step => step.id === currentEditingGroup.steps[0].id);
 
-    // 重复次数特别大时不逐行渲染：每敲一下键都要重建全部行，上千行会卡
-    const maxLines = 100;
+    const lines = [];
 
-    document.querySelectorAll('#repeatedStepProperties .property-actual-lines').forEach(container => {
-        const propertyId = container.dataset.propertyId;
+    document.querySelectorAll('#repeatedStepProperties .property-value-input').forEach(input => {
+        const propertyId = input.dataset.propertyId;
         const property = propertyManager.getProperty(propertyId);
-        const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
-        if (!property || !input) return;
+        if (!property) return;
 
         const delta = parseInt(input.value) || 0;
 
@@ -4854,37 +4862,25 @@ function updateRepeatedStepActualValues() {
             }
         }
 
-        const nameText = `${property.nameChsFull}${property.isPercentage ? '(%)' : ''}`;
-        const lines = [];
+        // 组结束后的内部值：每一步都加同样的变化值；被忽略的组不生效
+        const endInternal = startInternal + (isIgnored ? 0 : repeatCount * delta);
 
-        if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
-            // 属性觉醒没有数值含义，和表格里一样只显示属性名
-            lines.push(property.nameChsFull);
-        } else {
-            // 一步一行：体力值上限 0 → 10 / 体力值上限 10 → 20 / …
-            const lineCount = Math.min(repeatCount, maxLines);
-            for (let i = 0; i < lineCount; i++) {
-                const beforeInternal = startInternal + i * delta;
-                const afterInternal = beforeInternal + delta;
-                lines.push(`${nameText} ${attrNumToActualNum(property, beforeInternal)} → ${attrNumToActualNum(property, afterInternal)}`);
-            }
-            if (repeatCount > lineCount) {
-                lines.push(`…（共 ${repeatCount} 步，仅列出前 ${lineCount} 步）`);
-            }
-        }
-
+        // 与双击单元格弹窗里 `#actualValueDisplay` 的写法保持一致：属性全名(含 %) 实际值 → 实际值
+        let text = `${property.nameChsFull}${property.isPercentage ? '(%)' : ''} ` +
+            `${attrNumToActualNum(property, startInternal)} → ${attrNumToActualNum(property, endInternal)}`;
         if (isIgnored) {
-            lines.push('（该组已忽略，不生效）');
+            text += '（已忽略，不生效）';
         }
+        lines.push(text);
+    });
 
-        // 一次性换掉内容，避免逐行操作旧节点
-        container.textContent = '';
-        lines.forEach(text => {
-            const line = document.createElement('div');
-            line.className = 'property-actual-line';
-            line.textContent = text;
-            container.appendChild(line);
-        });
+    // 一次性换掉内容，避免逐行操作旧节点
+    summary.textContent = '';
+    lines.forEach(text => {
+        const line = document.createElement('div');
+        line.className = 'repeated-steps-actual-line';
+        line.textContent = text;
+        summary.appendChild(line);
     });
 }
 
