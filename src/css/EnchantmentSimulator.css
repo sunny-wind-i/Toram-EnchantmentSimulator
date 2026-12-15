@@ -3285,7 +3285,7 @@ body {
 /* ==========================================================================
    主题层（2026-12-16）：朴素淡色系 —— 整体视觉统一
    --------------------------------------------------------------------------
-   · 设计取向：低饱和「钢蓝主色 + 灰蓝中性色」，白卡片 + 细描边 + 轻阴影；
+   · 设计取向：低饱和「钢蓝主色 + 淡蓝白中性色」（用户 2026-12-16 选定的 A 套：清新蓝白），白卡片 + 细描边 + 轻阴影；
      页面是浅灰蓝底板，文字/描边/阴影/圆角/间距都从下面的变量里取，不再各处硬编码。
    · 所有规则都限定在 .EnchantmentSimulatorDiv 之内（独立页与 wiki 页都有这个包裹层），
      不会波及 wiki 的其它区域。
@@ -3296,33 +3296,33 @@ body {
 /* ---------- 1. 设计变量 ---------- */
 :root {
     /* 底色 / 表面 */
-    --es-bg: #eef1f6;
+    --es-bg: #f4f8fc;
     --es-surface: #ffffff;
-    --es-surface-2: #f5f7fa;
-    --es-surface-3: #eaeff5;
-    --es-hover: #f0f4f9;
-    --es-border: #e2e8f0;
-    --es-border-strong: #ccd6e3;
+    --es-surface-2: #f7fafd;
+    --es-surface-3: #eaf2fb;
+    --es-hover: #f1f7fd;
+    --es-border: #e3ecf6;
+    --es-border-strong: #cfdcec;
 
     /* 文字 */
-    --es-text: #2e3440;
-    --es-text-2: #4c566a;
-    --es-text-3: #6b7688;
+    --es-text: #37445a;
+    --es-text-2: #5b6a80;
+    --es-text-3: #63708a;
 
     /* 主色（低饱和钢蓝） */
-    --es-primary: #4c6e99;
-    --es-primary-hover: #3f5d84;
-    --es-primary-soft: #eaf0f8;
-    --es-primary-border: #c4d3e5;
+    --es-primary: #43739f;
+    --es-primary-hover: #3a648b;
+    --es-primary-soft: #eaf3fc;
+    --es-primary-border: #bcd5ec;
 
     /* 语义色（都压过饱和度） */
-    --es-success: #53745a;
-    --es-success-hover: #45644c;
-    --es-danger: #a8525a;
-    --es-danger-hover: #8f434b;
-    --es-danger-soft: #fbf2f2;
-    --es-danger-border: #e4c7c9;
-    --es-warn: #96773f;
+    --es-success: #4f8464;
+    --es-success-hover: #437254;
+    --es-danger: #a0555e;
+    --es-danger-hover: #8c464e;
+    --es-danger-soft: #fdf3f4;
+    --es-danger-border: #ecd4d7;
+    --es-warn: #a5853f;
 
     /* 圆角 / 阴影 / 焦点环 */
     --es-radius-xl: 14px;
@@ -3330,24 +3330,24 @@ body {
     --es-radius: 8px;
     --es-radius-sm: 6px;
     --es-shadow-sm: 0 1px 2px rgba(46, 52, 64, .05);
-    --es-shadow: 0 1px 3px rgba(46, 52, 64, .05), 0 8px 22px rgba(46, 52, 64, .06);
-    --es-shadow-lg: 0 14px 36px rgba(46, 52, 64, .18);
-    --es-ring: 0 0 0 3px rgba(129, 161, 193, .32);
+    --es-shadow: 0 1px 2px rgba(55, 69, 90, .04), 0 6px 18px rgba(55, 69, 90, .05);
+    --es-shadow-lg: 0 12px 30px rgba(55, 69, 90, .14);
+    --es-ring: 0 0 0 3px rgba(120, 165, 210, .32);
 
     /* 表格网格 / 斑马纹 / 各种状态底色（全部走变量，换配色只需改变量） */
-    --es-grid: #e6ecf4;
-    --es-grid-strong: #d3ddea;
-    --es-th-bg: #eef3f9;
-    --es-zebra: #fafbfd;
-    --es-ignored-bg: #f4f6f8;
-    --es-ignored-text: #8a93a3;
-    --es-invalid-bg: #fbf4f4;
-    --es-repeat-bg: #f2f7fc;
-    --es-repeat-hover: #e9f1f9;
-    --es-repeat-row-bg: #f7fbff;
-    --es-control-hover: #e1e8f2;
-    --es-success-soft: #eef4ef;
-    --es-danger-soft-hover: #f7eaea;
+    --es-grid: #e8eff8;
+    --es-grid-strong: #d2deee;
+    --es-th-bg: #eaf2fb;
+    --es-zebra: #fbfdff;
+    --es-ignored-bg: #f5f7fa;
+    --es-ignored-text: #6b7a92;
+    --es-invalid-bg: #fdf5f5;
+    --es-repeat-bg: #f1f8ff;
+    --es-repeat-hover: #e8f2fd;
+    --es-repeat-row-bg: #f8fcff;
+    --es-control-hover: #dfeaf7;
+    --es-success-soft: #eef5ef;
+    --es-danger-soft-hover: #f9ebec;
 
     /* 字体 */
     --es-font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
