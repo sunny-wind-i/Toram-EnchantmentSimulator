@@ -22,45 +22,56 @@ function formatToday() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-// 表格列定义：表头文字 + 取值函数
+// 表格列定义：表头文字 + 列宽 + 取值函数
 // （取自原先的 12 列布局，其中"附魔类型"改成了分组标题行，所以少一列）
+// 列宽按内容定（表格总宽约 1176px）：第一列要给宽，因为最长的属性名「敌方周围伤害减轻%」约需 123px；
+// 其余列只需要放下表头（最宽的「双倍耗潜部位」约 90px），都适当收窄了。总和 = 100%。
 const COLUMNS = [
     {
         title: '属性',
+        width: '20%',
         get: (p) => p.nameChsFull + (p.isPercentage ? '%' : '')
     },
     {
         title: '属性下限',
+        width: '7.5%',
         get: (p) => attrNumToActualNum(p, calAttrMinLimit(p, playerLevel))
     },
     {
         title: '属性上限',
+        width: '7.5%',
         get: (p) => attrNumToActualNum(p, calAttrMaxLimit(p, playerLevel))
     },
     {
         title: '衰减阈值',
+        width: '7.5%',
         get: (p) => p.attenuationThreshold === null || p.attenuationThreshold === undefined
             ? EMPTY
             : attrNumToActualNum(p, p.attenuationThreshold)
     },
     {
         title: '衰减前步进',
+        width: '8.5%',
         get: (p) => p.preAttenuationIncrement
     },
     {
         title: '衰减后步进',
+        width: '8.5%',
         get: (p) => p.postAttenuationIncrement
     },
     {
         title: '基础耗潜',
+        width: '7.5%',
         get: (p) => p.basePotentialCost
     },
     {
         title: '双倍耗潜部位',
+        width: '10%',
         get: (p) => p.isWeaponDoublePotential ? '武器' : p.isArmorDoublePotential ? '身体装备' : EMPTY
     },
     {
         title: '双倍退潜值',
+        width: '8.5%',
         get: (p) => {
             const value = calDoublePotlAttain(p, playerLevel);
             return value === null || value === undefined ? EMPTY : value;
@@ -68,10 +79,12 @@ const COLUMNS = [
     },
     {
         title: '基础耗材',
+        width: '7%',
         get: (p) => p.baseMaterialCost
     },
     {
         title: '素材类型',
+        width: '7.5%',
         get: (p) => p.materialType.nameChsFull
     }
 ];
@@ -177,6 +190,16 @@ function init() {
     // 表格
     const table = createElement('table');
     table.id = 'properties-table';
+
+    // 列宽（配合 CSS 的 table-layout: fixed 使用）
+    const colgroup = document.createElement('colgroup');
+    COLUMNS.forEach((column) => {
+        const col = document.createElement('col');
+        col.style.width = column.width;
+        colgroup.appendChild(col);
+    });
+    table.appendChild(colgroup);
+
     const thead = document.createElement('thead');
     const headerRow = document.createElement('tr');
     COLUMNS.forEach((column) => {
