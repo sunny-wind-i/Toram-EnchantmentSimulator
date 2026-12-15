@@ -42,27 +42,15 @@ export const calExpectedSuccessRate = (singleSuccessRate, currentProperties, enc
         }
     }
 
-    // 统计所有正属性和负属性的数量
+    // 统计"需要成功的属性"的条数，即当前属性值为正的属性
+    // 属性值为负的不参与连乘：值为负的一般是玩家主动退潜的负面属性，其成不成功玩家并不关心
     let positiveCount = 0;
-    let negativeCount = 0;
 
     for (const propId in propertiesWithCurrentStep) {
         const value = propertiesWithCurrentStep[propId];
         if (value > 0) {
             positiveCount++;
-        } else if (value <= 0) {
-            negativeCount++;
         }
-    }
-
-    // 特殊情况：如果没有正属性且存在负属性（所有属性都是负属性或者0值属性），期望成功率为100%
-    if (positiveCount === 0 && negativeCount > 0) {
-        return 100;
-    }
-
-    // 如果没有正属性且没有负属性（全是0值属性），期望成功率为0
-    if (positiveCount === 0) {
-        return 0;
     }
 
     // 处理大师级强化技术2技能等级为10的情况（第一条正属性必定强制成功）
@@ -75,7 +63,9 @@ export const calExpectedSuccessRate = (singleSuccessRate, currentProperties, enc
     // 将单条成功率从百分号前的数字转换为小数形式
     const singleSuccessRateDecimal = singleSuccessRate / 100;
 
-    // 期望成功率 = (单条成功率)^正属性条数
+    // 期望成功率 = 所有"需要成功的属性"的单条成功率之积
+    // 没有正属性时是对空集合求积，结果自然是 1（即 100%），不需要单独判断：
+    // 只有正属性会消耗潜力，没有正属性就不会减少潜力，单条成功率也不会低于 100%
     const expectedSuccessRateDecimal = Math.pow(singleSuccessRateDecimal, calculatedPositiveCount);
 
     // 转换回百分号前的数字形式并返回
