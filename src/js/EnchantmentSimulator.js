@@ -3476,9 +3476,14 @@ function updateTableContent() {
                             // 显示属性变化值和重复次数
                             const enchantment = firstStep.enchantments.find(e => e.property.id === property.id);
                             if (enchantment && enchantment.value !== 0) {
-                                // 显示实际变化值（与结果区口径一致）
-                                const value = attrNumToActualNum(property, enchantment.value);
-                                cell.textContent = `${value > 0 ? `+${value}` : value.toString()} (×${group.count})`;
+                                if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+                                    // 属性觉醒没有数值含义，直接显示属性名（与重复展开行、结果区一致）
+                                    cell.textContent = property.nameChsAbbr;
+                                } else {
+                                    // 显示实际变化值（与结果区口径一致）
+                                    const value = attrNumToActualNum(property, enchantment.value);
+                                    cell.textContent = `${value > 0 ? `+${value}` : value.toString()} (×${group.count})`;
+                                }
                             } else {
                                 cell.textContent = '';
                             }
@@ -3490,8 +3495,13 @@ function updateTableContent() {
 
                             // 只有当属性值发生变化时才显示
                             if (firstValue !== lastValue) {
-                                const actualValue = attrNumToActualNum(property, lastValue);
-                                cell.textContent = actualValue;
+                                if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+                                    // 属性觉醒没有数值含义，直接显示属性名（与重复展开行一致）
+                                    cell.textContent = property.nameChsAbbr;
+                                } else {
+                                    const actualValue = attrNumToActualNum(property, lastValue);
+                                    cell.textContent = actualValue;
+                                }
                             } else {
                                 // 属性值没有变化，检查是否有附魔变化（但最终值相同的情况）
                                 const hasEnchantmentChange = firstStep.enchantments.some(e =>
@@ -3671,20 +3681,16 @@ function updateTableContent() {
                         case 'change':
                             // 显示属性变化值
                             const enchantment = step.enchantments.find(e => e.property.id === property.id);
-                            // 只有当属性值不为0时才显示
-                            if (step.isIgnored) {
-                                // 对于被忽略的步骤，在属性变化视图下仍然显示变化值，以便用户知道被忽略的值是多少
-                                if (enchantment && enchantment.value !== 0) {
+                            // 只有当属性值不为0时才显示（被忽略的步骤也照样显示，便于用户知道被忽略的值是多少）
+                            if (enchantment && enchantment.value !== 0) {
+                                if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+                                    // 属性觉醒没有数值含义，直接显示属性名（与重复展开行、结果区一致）
+                                    cell.textContent = property.nameChsAbbr;
+                                } else {
                                     // 显示实际变化值（与结果区口径一致）
                                     const value = attrNumToActualNum(property, enchantment.value);
                                     cell.textContent = value > 0 ? `+${value}` : value.toString();
-                                } else {
-                                    cell.textContent = '';
                                 }
-                            } else if (enchantment && enchantment.value !== 0) {
-                                // 显示实际变化值（与结果区口径一致）
-                                const value = attrNumToActualNum(property, enchantment.value);
-                                cell.textContent = value > 0 ? `+${value}` : value.toString();
                             } else {
                                 cell.textContent = '';
                             }
@@ -3705,9 +3711,14 @@ function updateTableContent() {
 
                                 // 只有当属性值发生变化时才显示
                                 if (currentValue !== previousValue) {
-                                    // 使用attrNumToActualNum转化数值，直接显示附魔后的值
-                                    const actualCurrentValue = attrNumToActualNum(property, currentValue);
-                                    cell.textContent = actualCurrentValue;
+                                    if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+                                        // 属性觉醒没有数值含义，直接显示属性名（与重复展开行一致）
+                                        cell.textContent = property.nameChsAbbr;
+                                    } else {
+                                        // 使用attrNumToActualNum转化数值，直接显示附魔后的值
+                                        const actualCurrentValue = attrNumToActualNum(property, currentValue);
+                                        cell.textContent = actualCurrentValue;
+                                    }
                                 } else {
                                     cell.textContent = '';
                                 }
@@ -4675,7 +4686,10 @@ function showEditRepeatedStepsModal(groupIndex) {
         const propertyItem = document.createElement('div');
         propertyItem.className = 'property-item';
         propertyItem.innerHTML = `
-            <span class="property-name">${property.nameChsAbbr}${property.isPercentage ? '(%)' : ''}</span>
+            <div class="property-label">
+                <span class="property-name">${property.nameChsAbbr}${property.isPercentage ? '(%)' : ''}</span>
+                <span class="property-actual-hint" data-property-id="${property.id}"></span>
+            </div>
             <div class="value-controls">
                 <input type="number" class="property-value-input" 
                        data-property-id="${property.id}" 
@@ -4692,6 +4706,9 @@ function showEditRepeatedStepsModal(groupIndex) {
 
     // 绑定事件监听器
     bindEditRepeatedStepsEvents();
+
+    // 刷新每个属性的实际值提示
+    updateRepeatedStepActualHints();
 
     // 显示模态框
     modal.classList.remove('hidden');
@@ -4737,13 +4754,18 @@ function bindEditRepeatedStepsEvents() {
         if (currentValue > 1) {
             repeatCountInput.value = currentValue - 1;
         }
+        updateRepeatedStepActualHints();
     };
 
     // 重复次数增加按钮
     increaseRepeatCountBtn.onclick = function () {
         const currentValue = parseInt(repeatCountInput.value) || 1;
         repeatCountInput.value = currentValue + 1;
+        updateRepeatedStepActualHints();
     };
+
+    // 重复次数输入框（手动输入时也要刷新实际值提示）
+    repeatCountInput.oninput = updateRepeatedStepActualHints;
 
     // 属性值减少按钮
     document.querySelectorAll('.decrease-property-value').forEach(button => {
@@ -4752,6 +4774,7 @@ function bindEditRepeatedStepsEvents() {
             const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
             const currentValue = parseInt(input.value) || 0;
             input.value = currentValue - 1;
+            updateRepeatedStepActualHints();
         };
     });
 
@@ -4762,7 +4785,13 @@ function bindEditRepeatedStepsEvents() {
             const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
             const currentValue = parseInt(input.value) || 0;
             input.value = currentValue + 1;
+            updateRepeatedStepActualHints();
         };
+    });
+
+    // 属性值输入框（手动输入时也要刷新实际值提示）
+    document.querySelectorAll('.property-value-input').forEach(input => {
+        input.oninput = updateRepeatedStepActualHints;
     });
 
     // 确认按钮
@@ -4788,6 +4817,54 @@ function bindEditRepeatedStepsEvents() {
             modal.classList.add('hidden');
         }
     };
+}
+
+// 刷新「编辑重复步骤」弹窗里每个属性的实际值提示（实际值 A → B ｜ 每步 N 点（1 点 = 基础步进））
+// 口径：输入框里的数字仍然是内部点数（= 基础步进的倍数），这里只是换算成实际值给用户看；
+// 换算用 attrNumToActualNum（不跨衰减阈值时恰好等于 内部点数 × 基础步进）
+function updateRepeatedStepActualHints() {
+    if (!currentEditingGroup) return;
+
+    const repeatCount = parseInt(document.getElementById('repeatCountInput').value) || 1;
+    // 组内只要被忽略，整组就不生效，实际值不会变
+    const isIgnored = currentEditingGroup.steps.some(step => step.isIgnored);
+
+    // 组内第一步在整个附魔记录里的实际索引
+    const steps = enchantRecord.enchantmentSteps;
+    const firstIndex = steps.findIndex(step => step.id === currentEditingGroup.steps[0].id);
+
+    document.querySelectorAll('#repeatedStepProperties .property-actual-hint').forEach(hint => {
+        const propertyId = hint.dataset.propertyId;
+        const property = propertyManager.getProperty(propertyId);
+        const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
+        if (!property || !input) return;
+
+        const delta = parseInt(input.value) || 0;
+
+        // 组开始前该属性的内部值：往前找第一个非忽略步骤（与 EnchantRecord 里的累积规则一致）
+        let startInternal = 0;
+        for (let i = firstIndex - 1; i >= 0; i--) {
+            if (!steps[i].isIgnored) {
+                startInternal = steps[i].currentProperties[propertyId] || 0;
+                break;
+            }
+        }
+
+        // 预计结束值：组内每一步都加同样的变化值；被忽略时整组不生效
+        const endInternal = startInternal + (isIgnored ? 0 : repeatCount * delta);
+        const actualStart = attrNumToActualNum(property, startInternal);
+        const actualEnd = attrNumToActualNum(property, endInternal);
+
+        let text = `实际值 ${actualStart} → ${actualEnd}`;
+        if (isIgnored) {
+            text += '（该组已忽略，不生效）';
+        } else if (delta !== 0) {
+            // 基础步进：衰减阈值内 1 个内部点对应的实际值增量；等于 1 时不啰嗦
+            const baseStep = property.preAttenuationIncrement;
+            text += `｜每步 ${delta} 点${baseStep !== 1 ? `（1 点 = ${baseStep}）` : ''}`;
+        }
+        hint.textContent = text;
+    });
 }
 
 // 更新重复步骤
