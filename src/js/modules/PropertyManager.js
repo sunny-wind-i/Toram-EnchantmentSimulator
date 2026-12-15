@@ -15,11 +15,6 @@ export default class PropertyManager {
         return this.properties[id];
     }
 
-    // 根据类别获取属性
-    getPropertiesByCategory(category) {
-        return this.getAllProperties().filter(prop => prop.category === category);
-    }
-
     // 搜索属性
     searchProperties(query) {
         const lowerQuery = query.toLowerCase();
@@ -30,14 +25,5 @@ export default class PropertyManager {
             prop.nameEnAbbr.toLowerCase().includes(lowerQuery) ||
             prop.description.toLowerCase().includes(lowerQuery)
         );
-    }
-
-    // 计算潜力值消耗（简化示例）
-    calculatePotentialCost(propertyId, currentLevel) {
-        const property = this.getProperty(propertyId);
-        if (!property) return 0;
-
-        // 简化算法：基础消耗 * (当前等级 + 1)
-        return property.basePotentialCost * (currentLevel + 1);
     }
 }

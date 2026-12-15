@@ -81,7 +81,7 @@ export default class EnchantOptimizer {
     /**
      * @param {Object} config - 基础配置（与 EnchantRecord 构造参数一致）
      * @param {Object} config.equipmentType - 装备类型 (EquipmentType.EQUIPMENT_TYPE_WEAPON 或 EquipmentType.EQUIPMENT_TYPE_ARMOR)
-     * @param {number} [config.playerLevel=300] - 玩家等级
+     * @param {number} [config.playerLevel=310] - 玩家等级
      * @param {number} [config.equipmentPotential=100] - 装备潜力值
      * @param {number} [config.baseEquipmentPotential=1] - 装备基础潜力值
      * @param {number} [config.smithingLevel=0] - 玩家锻冶熟练度
@@ -101,7 +101,7 @@ export default class EnchantOptimizer {
         // 基础信息
         this.config = config;
         this.equipmentType = config.equipmentType ?? EquipmentType.EQUIPMENT_TYPE_WEAPON; // 装备类型
-        this.playerLevel = config.playerLevel ?? 300; // 玩家等级，默认300
+        this.playerLevel = config.playerLevel ?? 310; // 玩家等级，默认310
         this.equipmentPotential = config.equipmentPotential ?? 100; // 装备潜力值
         this.baseEquipmentPotential = config.baseEquipmentPotential ?? 1; // 装备基础潜力值
         this.masterEnhancement2Level = config.masterEnhancement2Level ?? 10; // 大师级强化技术2技能等级，默认为10

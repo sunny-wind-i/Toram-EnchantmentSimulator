@@ -7,7 +7,7 @@
 
 const GameDefaults = {
     /** 玩家等级 */
-    PLAYER_LEVEL: 300,
+    PLAYER_LEVEL: 310,
 
     /** 装备潜力值 */
     EQUIPMENT_POTENTIAL: 100,
@@ -29,9 +29,6 @@ const GameDefaults = {
 
     /** 公式导入预览中理解素材的默认等级（未解析到时使用，表示未点技能） */
     FORMULA_IMPORT_UNDERSTANDING_SKILL_LEVEL: 0,
-
-    /** 装备类型（默认武器） */
-    EQUIPMENT_TYPE: null, // 由调用方根据 EquipmentType 设置
 
     /** 附魔名称 */
     ENCHANTMENT_NAME: "自定义附魔1",

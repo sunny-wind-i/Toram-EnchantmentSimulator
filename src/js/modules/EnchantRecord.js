@@ -18,7 +18,7 @@ export default class EnchantRecord {
      * 创建一个新的附魔模拟实例
      * @param {Object} config - 配置对象
      * @param {Object} config.equipmentType - 装备类型 (EquipmentType.EQUIPMENT_TYPE_WEAPON 或 EquipmentType.EQUIPMENT_TYPE_ARMOR)
-     * @param {number} [config.playerLevel=300] - 玩家等级
+     * @param {number} [config.playerLevel=310] - 玩家等级
      * @param {number} [config.equipmentPotential=100] - 装备潜力值
      * @param {number} [config.baseEquipmentPotential=1] - 装备基础潜力值
      * @param {number} [config.smithingLevel=0] - 玩家锻冶熟练度
@@ -670,6 +670,7 @@ export default class EnchantRecord {
      */
     setEquipmentType(equipmentType) {
         this.equipmentType = equipmentType;
+        // 注意：这里不会重新计算步骤，调用方修改后需自行调用 _recalculateAllSteps()
     }
 
     /**
@@ -1426,33 +1427,6 @@ export default class EnchantRecord {
         }
 
         return codeMap[code] || 'Unknown';
-    }
-
-    /**
-     * 自定义Base64编码
-     * @param {string} data - 要编码的数据
-     * @returns {string} 编码后的字符串
-     * @private
-     */
-    _customBase64Encode(data) {
-        const base64Chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-        let result = '';
-        let i = 0;
-
-        while (i < data.length) {
-            const byte1 = data.charCodeAt(i++) & 0xFF;
-            const byte2 = i < data.length ? data.charCodeAt(i++) & 0xFF : 0;
-            const byte3 = i < data.length ? data.charCodeAt(i++) & 0xFF : 0;
-
-            const bitmap = (byte1 << 16) | (byte2 << 8) | byte3;
-
-            result += base64Chars.charAt((bitmap >> 18) & 63);
-            result += base64Chars.charAt((bitmap >> 12) & 63);
-            result += (i - 1 < data.length) ? base64Chars.charAt((bitmap >> 6) & 63) : '=';
-            result += (i - 2 < data.length) ? base64Chars.charAt(bitmap & 63) : '=';
-        }
-
-        return result;
     }
 
     /**
