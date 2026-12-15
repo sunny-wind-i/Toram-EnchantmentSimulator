@@ -553,6 +553,14 @@ body {
     color: #444;
 }
 
+/* 配置分组里的说明文字 */
+.config-hint {
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: #888;
+    line-height: 1.6;
+}
+
 .config-item {
     display: flex;
     justify-content: space-between;

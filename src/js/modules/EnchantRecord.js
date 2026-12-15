@@ -25,12 +25,12 @@ export default class EnchantRecord {
      * @param {number} [config.anvilLevel=40] - 铁砧技能等级
      * @param {number} [config.masterEnhancement2Level=10] - 大师级强化技术2技能等级
      * @param {Object} config.understandingSkills - 玩家理解技能等级对象
-     * @param {number} [config.understandingSkills.metal=0] - 理解金属技能等级
-     * @param {number} [config.understandingSkills.cloth=0] - 理解布料技能等级
-     * @param {number} [config.understandingSkills.beast=0] - 理解兽品技能等级
-     * @param {number} [config.understandingSkills.wood=0] - 理解木材技能等级
-     * @param {number} [config.understandingSkills.medicine=0] - 理解药品技能等级
-     * @param {number} [config.understandingSkills.mana=0] - 理解魔素技能等级
+     * @param {number} [config.understandingSkills.metal=10] - 理解金属技能等级
+     * @param {number} [config.understandingSkills.cloth=10] - 理解布料技能等级
+     * @param {number} [config.understandingSkills.beast=10] - 理解兽品技能等级
+     * @param {number} [config.understandingSkills.wood=10] - 理解木材技能等级
+     * @param {number} [config.understandingSkills.medicine=10] - 理解药品技能等级
+     * @param {number} [config.understandingSkills.mana=10] - 理解魔素技能等级
      * @param {Array} [config.enchantmentSteps=[]] - 附魔步骤数组
      * @param {Array} [config.selectedProperties=[]] - 选中的属性数组，保持选择顺序
      * @param {Object} [config.finalTotalMaterialCosts] - 最终总材料消耗对象

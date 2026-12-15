@@ -328,22 +328,18 @@ function createNewEnchantment() {
     }
 
     // 创建新的附魔记录
+    // 基础配置继承当前附魔（装备类型、等级、潜力、锻冶熟练度、铁砧、理解素材等），只有名称是新的，
+    // 这样用户只需设置一次，之后新建附魔不用重复填写（当前无记录时才回退到 GameDefaults 默认值）
+    const baseConfig = enchantRecord || {};
     const config = {
-        equipmentType: EquipmentType.EQUIPMENT_TYPE_WEAPON,
-        playerLevel: GameDefaults.PLAYER_LEVEL,
-        equipmentPotential: GameDefaults.EQUIPMENT_POTENTIAL,
-        baseEquipmentPotential: GameDefaults.BASE_EQUIPMENT_POTENTIAL,
-        smithingLevel: GameDefaults.SMITHING_LEVEL,
-        anvilLevel: GameDefaults.ANVIL_LEVEL,
-        masterEnhancement2Level: GameDefaults.MASTER_ENHANCEMENT_2_LEVEL,
-        understandingSkills: {
-            metal: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            cloth: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            beast: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            wood: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            medicine: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
-            mana: GameDefaults.UNDERSTANDING_SKILL_LEVEL
-        },
+        equipmentType: baseConfig.equipmentType ?? EquipmentType.EQUIPMENT_TYPE_WEAPON,
+        playerLevel: baseConfig.playerLevel ?? GameDefaults.PLAYER_LEVEL,
+        equipmentPotential: baseConfig.equipmentPotential ?? GameDefaults.EQUIPMENT_POTENTIAL,
+        baseEquipmentPotential: baseConfig.baseEquipmentPotential ?? GameDefaults.BASE_EQUIPMENT_POTENTIAL,
+        smithingLevel: baseConfig.smithingLevel ?? GameDefaults.SMITHING_LEVEL,
+        anvilLevel: baseConfig.anvilLevel ?? GameDefaults.ANVIL_LEVEL,
+        masterEnhancement2Level: baseConfig.masterEnhancement2Level ?? GameDefaults.MASTER_ENHANCEMENT_2_LEVEL,
+        understandingSkills: { ...baseConfig.understandingSkills },
         name: newName
     };
 
