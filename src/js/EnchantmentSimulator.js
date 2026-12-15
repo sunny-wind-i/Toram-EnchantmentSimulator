@@ -3494,63 +3494,36 @@ function updateTableContent() {
                             }
                             break;
                         case 'potential':
-                            // 显示各属性消耗潜力和重复次数
+                            // 显示各属性消耗潜力（重复步骤折叠时按"每步"显示）
+                            // 说明：游戏里重复步骤是各自独立的步骤，每一步都会单独取整，折叠行的值不能相加，
+                            // 因此这里只显示"每步"的分摊值（各步不同时显示区间），真实消耗请看潜力列
                             if (firstStep.isIgnored) {
                                 // 如果是忽略的步骤，显示N/A
                                 cell.textContent = 'N/A';
                             } else {
-                                let totalGroupPotentialChange = 0;
-                                let individualPotentialChanges = [];
+                                // 收集组内各步该属性的潜力分摊值
+                                const stepPotentialChanges = group.steps.map(step => step.propertyPotentialChanges[property.id] || 0);
 
-                                // TODO:潜力视图的聚合版本其实是有点问题的，因为是按照步骤是单独取整，而非按属性取整
-                                // 计算所有步骤的潜力变化总和
-                                group.steps.forEach(step => {
-                                    const stepPotentialChange = step.propertyPotentialChanges[property.id] || 0;
-                                    totalGroupPotentialChange += stepPotentialChange;
-                                    // totalGroupPotentialChange += Math.trunc(stepPotentialChange);
-                                    if (stepPotentialChange !== 0) {
-                                        individualPotentialChanges.push(stepPotentialChange);
-                                    }
-                                });
-
-                                // 防精度丢失
-                                totalGroupPotentialChange = parseFloat(totalGroupPotentialChange.toFixed(2))
-
-                                if (totalGroupPotentialChange !== 0) {
-                                    if (individualPotentialChanges.length > 0 && individualPotentialChanges.every(change => change === individualPotentialChanges[0])) {
-                                        // 如果所有步骤的潜力消耗相同
-                                        const potentialChange = individualPotentialChanges[0];
-                                        // cell.textContent = `${potentialChange > 0 ? `+${potentialChange}` : potentialChange.toString()} (×${group.count}, 总计: ${totalGroupPotentialChange > 0 ? `+${totalGroupPotentialChange}` : totalGroupPotentialChange.toString()})`;
-                                        cell.textContent = `${totalGroupPotentialChange > 0 ? `+${totalGroupPotentialChange}` : totalGroupPotentialChange.toString()}(?)`;
+                                if (stepPotentialChanges.some(change => change !== 0)) {
+                                    if (stepPotentialChanges.every(change => change === stepPotentialChanges[0])) {
+                                        // 各步分摊值相同，显示每步的值
+                                        const potentialChange = stepPotentialChanges[0];
+                                        cell.textContent = `${potentialChange > 0 ? `+${potentialChange}` : potentialChange.toString()}/步`;
                                     } else {
-                                        // 如果步骤间的潜力消耗不同
-                                        // cell.textContent = `总计: ${totalGroupPotentialChange > 0 ? `+${totalGroupPotentialChange}` : totalGroupPotentialChange.toString()}`;
-                                        cell.textContent = `${totalGroupPotentialChange > 0 ? `+${totalGroupPotentialChange}` : totalGroupPotentialChange.toString()}(?)`;
+                                        // 各步分摊值不同（例如越过衰减阈值后翻倍），显示区间
+                                        const sortedChanges = [...stepPotentialChanges].sort((a, b) => Math.abs(a) - Math.abs(b));
+                                        const minChange = sortedChanges[0];
+                                        const maxChange = sortedChanges[sortedChanges.length - 1];
+                                        cell.textContent = `${minChange > 0 ? `+${minChange}` : minChange.toString()}~${maxChange > 0 ? `+${maxChange}` : maxChange.toString()}/步`;
                                     }
                                 } else {
-                                    // 潜力无变化时，检查每一步的潜力变化情况
-                                    // 收集所有步骤的潜力变化值（包括0值）
-                                    const allPotentialChanges = group.steps.map(step =>
-                                        step.propertyPotentialChanges[property.id] || 0
-                                    );
-
-                                    // 检查所有步骤的潜力变化值是否相同
-                                    if (allPotentialChanges.every(change => change === allPotentialChanges[0])) {
-                                        // 所有步骤的潜力变化相同（都为0），检查属性值变化
-                                        const enchantment = firstStep.enchantments.find(e => e.property.id === property.id);
-                                        if (enchantment && enchantment.value !== 0) {
-                                            // 属性值有变化但潜力无变化
-                                            if (enchantment.value > 0) {
-                                                cell.textContent = `-0 (×${group.count})(?)`; // 消耗0点潜力但属性值增加
-                                            } else {
-                                                cell.textContent = `+0 (×${group.count})(?)`; // 返还0点潜力但属性值减少
-                                            }
-                                        } else {
-                                            cell.textContent = '';
-                                        }
+                                    // 各步潜力变化都为0时，根据属性值变化显示-0或+0
+                                    const enchantment = firstStep.enchantments.find(e => e.property.id === property.id);
+                                    if (enchantment && enchantment.value !== 0) {
+                                        // 属性值有变化但潜力无变化
+                                        cell.textContent = enchantment.value > 0 ? '-0/步' : '+0/步';
                                     } else {
-                                        // 步骤间的潜力变化不同（虽然总和为0），显示总计信息
-                                        cell.textContent = `-0(?)`;
+                                        cell.textContent = '';
                                     }
                                 }
                             }
