@@ -7,6 +7,14 @@ const PM = new PropertyManager();
 // 空值：表格里直接留空（不写占位符，更清晰、也不会出现 null）
 const EMPTY = '';
 
+// 百分比属性的数值后面加 %（属性下限/属性上限/衰减阈值/衰减前步进/衰减后步进 这几列用）
+function withPercentUnit(property, value) {
+    if (value === null || value === undefined || value === '') {
+        return EMPTY;
+    }
+    return property.isPercentage ? `${value}%` : String(value);
+}
+
 // 支持 URL 参数：?shot=1 截图模式（隐藏交互控件）、?level=310 指定玩家等级、?date=2026-12-15 指定日期
 const urlParams = new URLSearchParams(window.location.search);
 const isShotMode = urlParams.get('shot') === '1';
@@ -35,29 +43,29 @@ const COLUMNS = [
     {
         title: '属性下限',
         width: '7.5%',
-        get: (p) => attrNumToActualNum(p, calAttrMinLimit(p, playerLevel))
+        get: (p) => withPercentUnit(p, attrNumToActualNum(p, calAttrMinLimit(p, playerLevel)))
     },
     {
         title: '属性上限',
         width: '7.5%',
-        get: (p) => attrNumToActualNum(p, calAttrMaxLimit(p, playerLevel))
+        get: (p) => withPercentUnit(p, attrNumToActualNum(p, calAttrMaxLimit(p, playerLevel)))
     },
     {
         title: '衰减阈值',
         width: '7.5%',
         get: (p) => p.attenuationThreshold === null || p.attenuationThreshold === undefined
             ? EMPTY
-            : attrNumToActualNum(p, p.attenuationThreshold)
+            : withPercentUnit(p, attrNumToActualNum(p, p.attenuationThreshold))
     },
     {
         title: '衰减前步进',
         width: '8.5%',
-        get: (p) => p.preAttenuationIncrement
+        get: (p) => withPercentUnit(p, p.preAttenuationIncrement)
     },
     {
         title: '衰减后步进',
         width: '8.5%',
-        get: (p) => p.postAttenuationIncrement
+        get: (p) => withPercentUnit(p, p.postAttenuationIncrement)
     },
     {
         title: '基础耗潜',
