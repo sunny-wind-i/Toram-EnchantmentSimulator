@@ -14,7 +14,7 @@ import { attrNumToActualNum } from '../modules/PotentialCalculator.js';
 import EnchantType from '../modules/EnchantType.js';
 import { areStepsEqual, groupRepeatedSteps, updateDisplay, updateTableHeader } from './table.js';
 import { showMessage } from './dom.js';
-import { saveEnchantmentListToStorage, updateEnchantmentSelector } from './enchantmentList.js';
+import { saveEnchantmentListToStorage, saveLastSelectedIndexToStorage, updateEnchantmentSelector } from './enchantmentList.js';
 import { updateSelectedPropertiesFromImport } from './propertySelection.js';
 import { updateBasicInfoDisplay } from './basicInfo.js';
 
@@ -886,7 +886,9 @@ function updateImportPreviewResult() {
     try {
         // 获取预览中用户修改后的值
         const equipmentType = document.getElementById('importPreviewEquipmentType').value;
-        const playerLevel = readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL);
+        // 玩家等级要与主界面同口径钳制（≥ MIN_PLAYER_LEVEL）：属性上下限公式以 200 级为起点，
+        // 低于它算出来的上限会小于下限（例如填 0 时会得到 上限 −4 / 下限 +4）
+        const playerLevel = Math.max(GameDefaults.MIN_PLAYER_LEVEL, readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL));
         const equipmentPotential = readIntegerInput('importPreviewEquipmentPotential', GameDefaults.EQUIPMENT_POTENTIAL);
         const baseEquipmentPotential = readIntegerInput('importPreviewBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL);
         const smithingLevel = readIntegerInput('importPreviewSmithingLevel', GameDefaults.SMITHING_LEVEL);
@@ -1094,7 +1096,8 @@ export function executeImport() {
         finalName = getDefaultImportName();
     }
     const equipmentType = document.getElementById('importPreviewEquipmentType').value;
-    const playerLevel = readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL);
+    // 与预览计算、主界面同口径钳制玩家等级（≥ MIN_PLAYER_LEVEL），避免低于 200 级让上下限倒置
+    const playerLevel = Math.max(GameDefaults.MIN_PLAYER_LEVEL, readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL));
     const equipmentPotential = readIntegerInput('importPreviewEquipmentPotential', GameDefaults.EQUIPMENT_POTENTIAL);
     const baseEquipmentPotential = readIntegerInput('importPreviewBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL);
     const smithingLevel = readIntegerInput('importPreviewSmithingLevel', GameDefaults.SMITHING_LEVEL);
@@ -1173,7 +1176,7 @@ export function executeImport() {
         }
 
         saveEnchantmentListToStorage();
-        localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+        saveLastSelectedIndexToStorage();
 
         // 更新显示（此时enchantmentList已更新，updateEnchantmentSelector能正确获取数据）
         updateSelectedPropertiesFromImport();

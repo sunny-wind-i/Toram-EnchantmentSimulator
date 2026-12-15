@@ -66,7 +66,7 @@ export function initializeEnchantRecord() {
 
             // 更新存储
             saveEnchantmentListToStorage();
-            localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+            saveLastSelectedIndexToStorage();
         }
     } else {
         // 创建新的附魔记录
@@ -172,6 +172,17 @@ export function saveEnchantmentListToStorage() {
     }
 }
 
+// 保存"上次选中的附魔索引"到本地存储
+// 也包一层 try/catch：localStorage 在隐私模式 / 配额满 / 被禁用时会抛异常（QuotaExceededError），
+// 之前这里有多处直接调用没有保护 → 异常会中断调用它的函数（表现为"点了没反应"、新建的附魔不出现）
+export function saveLastSelectedIndexToStorage() {
+    try {
+        localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+    } catch (e) {
+        console.error('保存上次选中的附魔失败:', e);
+    }
+}
+
 // 保存当前附魔到本地存储
 export function saveCurrentEnchantment() {
     try {
@@ -196,7 +207,7 @@ export function saveCurrentEnchantment() {
 
         // 保存列表和当前索引
         saveEnchantmentListToStorage();
-        localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+        saveLastSelectedIndexToStorage();
     } catch (e) {
         console.error('保存当前附魔失败:', e);
     }
@@ -246,7 +257,7 @@ export function createNewEnchantment() {
 
     state.currentEnchantmentIndex = state.enchantmentList.length - 1;
     saveEnchantmentListToStorage();
-    localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+    saveLastSelectedIndexToStorage();
 
     // 更新显示
     updateDisplay();
@@ -301,7 +312,7 @@ export function deleteCurrentEnchantment() {
 
     // 保存并更新显示
     saveEnchantmentListToStorage();
-    localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+    saveLastSelectedIndexToStorage();
 
     // 重新加载选中的属性以确保表头正确显示
     state.selectedProperties = [...state.enchantRecord.getSelectedProperties()];
@@ -341,7 +352,7 @@ export function switchToEnchantment(index) {
     state.expandedGroups = {};
 
     // 更新存储的当前索引
-    localStorage.setItem('toram_enchant_last_selected', state.currentEnchantmentIndex.toString());
+    saveLastSelectedIndexToStorage();
 
     // 更新选中属性
     updateSelectedPropertiesFromImport();

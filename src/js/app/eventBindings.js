@@ -98,11 +98,8 @@ export function bindEvents() {
     bindEvent('importBtn', 'click', importData);
 
     // ==================== 导入弹窗事件绑定 ====================
-    // 关闭导入弹窗
+    // 关闭导入弹窗（点遮罩关闭统一在下面的"点击模态框外部关闭"里处理）
     bindSelectorEvent('#importModal .close', 'click', closeImportModal);
-    // document.getElementById('importModal').addEventListener('click', function (event) {
-    //     if (event.target === this) closeImportModal();
-    // });
 
     // 浏览文件按钮
     bindEvent('importBrowseBtn', 'click', function () {
@@ -348,6 +345,8 @@ export function bindEvents() {
         const propertySelectionModal = document.getElementById('propertySelectionModal');
         const viewModeModal = document.getElementById('viewModeModal');
         const editPropertyModal = document.getElementById('editPropertyModal');
+        const moreConfigModal = document.getElementById('moreConfigModal');
+        const importModal = document.getElementById('importModal');
 
         if (event.target === operationMenuModal) {
             closeOperationMenu();
@@ -363,6 +362,11 @@ export function bindEvents() {
             viewModeModal.classList.add('hidden');
         } else if (event.target === editPropertyModal) {
             closeEditPropertyModal();
+        } else if (event.target === moreConfigModal) {
+            // 「更多配置」和「导入」原先点遮罩不关闭，与其余弹窗口径不一致 → 一并改成可关闭
+            closeMoreConfig();
+        } else if (event.target === importModal) {
+            closeImportModal();
         }
     });
 

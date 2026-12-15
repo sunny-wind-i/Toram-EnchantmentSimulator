@@ -6,6 +6,7 @@
 
 import { state } from '../app/state.js';
 import EquipmentType from '../modules/EquipmentType.js';
+import GameDefaults from '../modules/GameDefaults.js';
 import { updateDisplay } from './table.js';
 import { saveCurrentEnchantment, switchToEnchantment, updateEnchantmentSelector } from './enchantmentList.js';
 import { updateResultDisplay } from './result.js';
@@ -24,7 +25,7 @@ export function onEquipmentTypeChange(event) {
 
 export function onPlayerLevelChange(event) {
     const level = parseInt(event.target.value);
-    if (!isNaN(level) && level >= 200) {
+    if (!isNaN(level) && level >= GameDefaults.MIN_PLAYER_LEVEL) {
         state.enchantRecord.playerLevel = level;
         state.enchantRecord._recalculateAllSteps();
         updateDisplay();

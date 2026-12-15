@@ -115,13 +115,17 @@ function bindEditRepeatedStepsEvents() {
     };
 
     // 点击模态框外部关闭
+    // 注意顺序：必须先把"上一次"挂在 document 上的监听器移除，再赋新的函数并绑定。
+    // 反过来写（先赋值再 remove 同一个引用）会把刚创建、从未绑定过的函数"移除"掉，
+    // 上一次的监听器还留着 → 每打开一次弹窗就多挂一个。
+    if (modal._outsideClickHandler) {
+        document.removeEventListener('click', modal._outsideClickHandler);
+    }
     modal._outsideClickHandler = function (event) {
         if (event.target == modal) {
             modal.classList.add('hidden');
         }
     };
-    // 先移除之前可能绑定的监听器，再添加新的
-    document.removeEventListener('click', modal._outsideClickHandler);
     document.addEventListener('click', modal._outsideClickHandler);
 
     // 重复次数减少按钮

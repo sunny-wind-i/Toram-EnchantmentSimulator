@@ -38,8 +38,23 @@ export function bindSelectorEvent(selector, eventType, handler) {
     el.addEventListener(eventType, handler);
 }
 
+// 当前正在显示的轻提示（同一时刻只保留最新一条：.es-toast 的位置是固定的，
+// 多条同时存在会完全重叠、互相盖住，所以新消息进来时先把旧的连同它的定时器一起撤掉）
+let currentToast = null;
+
 // 显示消息提示函数
 export function showMessage(message) {
+    // 撤掉上一条（含它的定时器，避免旧定时器再去移除已经不存在的元素）
+    if (currentToast) {
+        if (currentToast.timer1) clearTimeout(currentToast.timer1);
+        if (currentToast.timer2) clearTimeout(currentToast.timer2);
+        if (currentToast.timer3) clearTimeout(currentToast.timer3);
+        if (currentToast.element.parentNode) {
+            currentToast.element.parentNode.removeChild(currentToast.element);
+        }
+        currentToast = null;
+    }
+
     // 创建消息元素（外观全部交给 .es-toast 样式，这里只留淡入淡出用的 opacity）
     const messageElement = document.createElement('div');
     messageElement.className = 'es-toast';
@@ -49,16 +64,24 @@ export function showMessage(message) {
     // 添加到页面
     document.body.appendChild(messageElement);
 
+    const toast = { element: messageElement, timer1: null, timer2: null, timer3: null };
+    currentToast = toast;
+
     // 显示消息
-    setTimeout(() => {
+    toast.timer1 = setTimeout(() => {
         messageElement.style.opacity = '1';
     }, 10);
 
     // 3秒后移除消息
-    setTimeout(() => {
+    toast.timer2 = setTimeout(() => {
         messageElement.style.opacity = '0';
-        setTimeout(() => {
-            document.body.removeChild(messageElement);
+        toast.timer3 = setTimeout(() => {
+            if (messageElement.parentNode) {
+                messageElement.parentNode.removeChild(messageElement);
+            }
+            if (currentToast === toast) {
+                currentToast = null;
+            }
         }, 300);
     }, 3000);
 }

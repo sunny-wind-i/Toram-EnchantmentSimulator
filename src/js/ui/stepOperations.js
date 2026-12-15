@@ -9,6 +9,10 @@ import { showMessage } from './dom.js';
 import { updateDisplay } from './table.js';
 import { saveCurrentEnchantment } from './enchantmentList.js';
 
+// 一次粘贴最多插入多少个步骤。粘贴是循环插入 + 全表重算，误输入一个很大的数（比如 100000）
+// 会把页面卡死并写进 localStorage（这个上限只挡"误输入"，正常使用不会碰到）
+const MAX_PASTE_COUNT = 100;
+
 function setQuantity(quantity) {
     state.currentQuantity = quantity;
 
@@ -460,11 +464,15 @@ export function pasteStepAbove() {
         return;
     }
 
-    // 获取粘贴次数
-    const pasteCount = parseInt(document.getElementById('pasteCount').value);
-    if (isNaN(pasteCount) || pasteCount <= 0) {
+    // 获取粘贴次数（超过上限按上限处理，避免误输入大数把页面卡死）
+    const rawPasteCount = parseInt(document.getElementById('pasteCount').value);
+    if (isNaN(rawPasteCount) || rawPasteCount <= 0) {
         showMessage('粘贴次数必须为正整数');
         return;
+    }
+    const pasteCount = Math.min(rawPasteCount, MAX_PASTE_COUNT);
+    if (rawPasteCount > MAX_PASTE_COUNT) {
+        showMessage(`一次最多粘贴 ${MAX_PASTE_COUNT} 次，已按 ${MAX_PASTE_COUNT} 次处理`);
     }
 
     // 获取选中单元格的信息
@@ -537,11 +545,15 @@ export function pasteStepBelow() {
         return;
     }
 
-    // 获取粘贴次数
-    const pasteCount = parseInt(document.getElementById('pasteCount').value);
-    if (isNaN(pasteCount) || pasteCount <= 0) {
+    // 获取粘贴次数（超过上限按上限处理，避免误输入大数把页面卡死）
+    const rawPasteCount = parseInt(document.getElementById('pasteCount').value);
+    if (isNaN(rawPasteCount) || rawPasteCount <= 0) {
         showMessage('粘贴次数必须为正整数');
         return;
+    }
+    const pasteCount = Math.min(rawPasteCount, MAX_PASTE_COUNT);
+    if (rawPasteCount > MAX_PASTE_COUNT) {
+        showMessage(`一次最多粘贴 ${MAX_PASTE_COUNT} 次，已按 ${MAX_PASTE_COUNT} 次处理`);
     }
 
     // 获取选中单元格的信息

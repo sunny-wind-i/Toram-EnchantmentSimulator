@@ -280,7 +280,7 @@ function updateTableContent() {
                                             // 使用attrNumToActualNum转化数值，直接显示附魔后的值
                                             const actualCurrentValue = attrNumToActualNum(property, currentValue);
                                             // 正数显示+号
-                                            const sign = actualCurrentValue >= 0 ? '+' : '';
+                                            const sign = actualCurrentValue > 0 ? '+' : '';
                                             cell.textContent = `${sign}${actualCurrentValue}`;
                                         }
                                     } else {
@@ -442,7 +442,9 @@ function updateTableContent() {
                                     cell.textContent = property.nameChsAbbr;
                                 } else {
                                     const actualValue = attrNumToActualNum(property, lastValue);
-                                    cell.textContent = actualValue;
+                                    // 正数显示+号（与重复展开行、普通行的「属性值」视图保持一致）
+                                    const sign = actualValue > 0 ? '+' : '';
+                                    cell.textContent = `${sign}${actualValue}`;
                                 }
                             } else {
                                 // 属性值没有变化，检查是否有附魔变化（但最终值相同的情况）
@@ -659,7 +661,9 @@ function updateTableContent() {
                                     } else {
                                         // 使用attrNumToActualNum转化数值，直接显示附魔后的值
                                         const actualCurrentValue = attrNumToActualNum(property, currentValue);
-                                        cell.textContent = actualCurrentValue;
+                                        // 正数显示+号（与重复展开行、折叠行的「属性值」视图保持一致）
+                                        const sign = actualCurrentValue > 0 ? '+' : '';
+                                        cell.textContent = `${sign}${actualCurrentValue}`;
                                     }
                                 } else {
                                     cell.textContent = '';

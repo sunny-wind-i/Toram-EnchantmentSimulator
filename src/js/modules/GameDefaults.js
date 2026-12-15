@@ -9,6 +9,9 @@ const GameDefaults = {
     /** 玩家等级 */
     PLAYER_LEVEL: 310,
 
+    /** 玩家等级下限（属性上下限的公式以 200 级为起点，低于它算出来会倒置；主界面与导入预览都按这个下限校验） */
+    MIN_PLAYER_LEVEL: 200,
+
     /** 装备潜力值 */
     EQUIPMENT_POTENTIAL: 100,
 
