@@ -4904,14 +4904,22 @@ function updateRepeatedStepActualValues() {
         // 组结束后的内部值：每一步都加同样的变化值；被忽略的组不生效
         const endInternal = startInternal + (isIgnored ? 0 : repeatCount * delta);
 
+        // 没变化的属性不列出来（每步点数是 0，或者整组被忽略）——
+        // 只列真正会变的，避免满屏「灵巧 0 → 0」「敏捷(%) 0 → 0」这种没有信息量的行
+        if (endInternal === startInternal) return;
+
         // 与双击单元格弹窗里 `#actualValueDisplay` 的写法保持一致：属性全名(含 %) 实际值 → 实际值
-        let text = `${property.nameChsFull}${property.isPercentage ? '(%)' : ''} ` +
-            `${attrNumToActualNum(property, startInternal)} → ${attrNumToActualNum(property, endInternal)}`;
-        if (isIgnored) {
-            text += '（已忽略，不生效）';
-        }
-        lines.push(text);
+        lines.push(`${property.nameChsFull}${property.isPercentage ? '(%)' : ''} ` +
+            `${attrNumToActualNum(property, startInternal)} → ${attrNumToActualNum(property, endInternal)}`);
     });
+
+    // 整组被忽略时上面会一行都不剩，单独说明一句，免得用户以为预览坏了
+    if (isIgnored) {
+        lines.push('该组已忽略，不生效');
+    }
+
+    // 没有任何变化（也没被忽略）就把说明块收起来，不留一个空框
+    summary.style.display = lines.length ? '' : 'none';
 
     // 一次性换掉内容，避免逐行操作旧节点
     summary.textContent = '';
