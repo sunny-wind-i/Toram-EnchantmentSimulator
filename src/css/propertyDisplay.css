@@ -121,19 +121,18 @@ body.pt-shot {
     border-bottom: 2px solid #a9cbea;
 }
 
-/* 第一列（属性名）左对齐、稍加粗 */
+/* 第一列（属性名）：居中，稍加粗 */
 #properties-table tbody td:first-child {
-    text-align: left;
+    text-align: center;
     font-weight: 600;
     color: #2c5b8f;
 }
 
-/* 附魔类型分组标题行 */
+/* 附魔类型分组标题行（文字居中，与表头一致） */
 .pt-group-row td {
     background-color: #e8f2fc;
     color: #1e3a5f;
     font-weight: 700;
-    text-align: left;
     letter-spacing: 0.5px;
     border-top: 2px solid #a9cbea;
     border-bottom: 1px solid #cfe2f7;

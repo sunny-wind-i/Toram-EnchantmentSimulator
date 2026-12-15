@@ -4,8 +4,8 @@ import GameDefaults from "./modules/GameDefaults.js";
 
 const PM = new PropertyManager();
 
-// 空值占位符
-const EMPTY = '—';
+// 空值：表格里直接留空（不写占位符，更清晰、也不会出现 null）
+const EMPTY = '';
 
 // 支持 URL 参数：?shot=1 截图模式（隐藏交互控件）、?level=310 指定玩家等级、?date=2026-12-15 指定日期
 const urlParams = new URLSearchParams(window.location.search);
@@ -135,7 +135,9 @@ function updateTable() {
             }
             COLUMNS.forEach((column) => {
                 const value = column.get(property);
-                row.appendChild(createElement('td', null, String(value)));
+                // 空值（null / undefined / 空串）一律留空单元格
+                const text = value === null || value === undefined ? EMPTY : String(value);
+                row.appendChild(createElement('td', null, text));
             });
             tbody.appendChild(row);
         });
