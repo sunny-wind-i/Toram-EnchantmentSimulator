@@ -4688,7 +4688,7 @@ function showEditRepeatedStepsModal(groupIndex) {
         propertyItem.innerHTML = `
             <div class="property-label">
                 <span class="property-name">${property.nameChsAbbr}${property.isPercentage ? '(%)' : ''}</span>
-                <span class="property-actual-hint" data-property-id="${property.id}"></span>
+                <div class="property-actual-lines" data-property-id="${property.id}"></div>
             </div>
             <div class="value-controls">
                 <input type="number" class="property-value-input" 
@@ -4708,7 +4708,7 @@ function showEditRepeatedStepsModal(groupIndex) {
     bindEditRepeatedStepsEvents();
 
     // 刷新每个属性的实际值提示
-    updateRepeatedStepActualHints();
+    updateRepeatedStepActualValues();
 
     // 显示模态框
     modal.classList.remove('hidden');
@@ -4754,18 +4754,18 @@ function bindEditRepeatedStepsEvents() {
         if (currentValue > 1) {
             repeatCountInput.value = currentValue - 1;
         }
-        updateRepeatedStepActualHints();
+        updateRepeatedStepActualValues();
     };
 
     // 重复次数增加按钮
     increaseRepeatCountBtn.onclick = function () {
         const currentValue = parseInt(repeatCountInput.value) || 1;
         repeatCountInput.value = currentValue + 1;
-        updateRepeatedStepActualHints();
+        updateRepeatedStepActualValues();
     };
 
     // 重复次数输入框（手动输入时也要刷新实际值提示）
-    repeatCountInput.oninput = updateRepeatedStepActualHints;
+    repeatCountInput.oninput = updateRepeatedStepActualValues;
 
     // 属性值减少按钮
     document.querySelectorAll('.decrease-property-value').forEach(button => {
@@ -4774,7 +4774,7 @@ function bindEditRepeatedStepsEvents() {
             const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
             const currentValue = parseInt(input.value) || 0;
             input.value = currentValue - 1;
-            updateRepeatedStepActualHints();
+            updateRepeatedStepActualValues();
         };
     });
 
@@ -4785,13 +4785,13 @@ function bindEditRepeatedStepsEvents() {
             const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
             const currentValue = parseInt(input.value) || 0;
             input.value = currentValue + 1;
-            updateRepeatedStepActualHints();
+            updateRepeatedStepActualValues();
         };
     });
 
     // 属性值输入框（手动输入时也要刷新实际值提示）
     document.querySelectorAll('.property-value-input').forEach(input => {
-        input.oninput = updateRepeatedStepActualHints;
+        input.oninput = updateRepeatedStepActualValues;
     });
 
     // 确认按钮
@@ -4819,22 +4819,26 @@ function bindEditRepeatedStepsEvents() {
     };
 }
 
-// 刷新「编辑重复步骤」弹窗里每个属性的实际值提示（实际值 A → B ｜ 每步 N 点（1 点 = 基础步进））
-// 口径：输入框里的数字仍然是内部点数（= 基础步进的倍数），这里只是换算成实际值给用户看；
-// 换算用 attrNumToActualNum（不跨衰减阈值时恰好等于 内部点数 × 基础步进）
-function updateRepeatedStepActualHints() {
+// 刷新「编辑重复步骤」弹窗里每个属性的实际值预览
+// 写法和双击单元格时那一行一样（属性名 实际值 → 实际值），
+// 只是重复步骤可能有好几个，所以一步一行写出来，全部用换算后的实际值
+function updateRepeatedStepActualValues() {
     if (!currentEditingGroup) return;
 
-    const repeatCount = parseInt(document.getElementById('repeatCountInput').value) || 1;
-    // 组内只要被忽略，整组就不生效，实际值不会变
+    // 重复次数至少按 1 步算（输入为空/负数时不让预览乱掉）
+    const repeatCount = Math.max(1, parseInt(document.getElementById('repeatCountInput').value) || 1);
+    // 组内只要被忽略，整组就不生效
     const isIgnored = currentEditingGroup.steps.some(step => step.isIgnored);
 
     // 组内第一步在整个附魔记录里的实际索引
     const steps = enchantRecord.enchantmentSteps;
     const firstIndex = steps.findIndex(step => step.id === currentEditingGroup.steps[0].id);
 
-    document.querySelectorAll('#repeatedStepProperties .property-actual-hint').forEach(hint => {
-        const propertyId = hint.dataset.propertyId;
+    // 重复次数特别大时不逐行渲染：每敲一下键都要重建全部行，上千行会卡
+    const maxLines = 100;
+
+    document.querySelectorAll('#repeatedStepProperties .property-actual-lines').forEach(container => {
+        const propertyId = container.dataset.propertyId;
         const property = propertyManager.getProperty(propertyId);
         const input = document.querySelector(`.property-value-input[data-property-id="${propertyId}"]`);
         if (!property || !input) return;
@@ -4850,20 +4854,37 @@ function updateRepeatedStepActualHints() {
             }
         }
 
-        // 预计结束值：组内每一步都加同样的变化值；被忽略时整组不生效
-        const endInternal = startInternal + (isIgnored ? 0 : repeatCount * delta);
-        const actualStart = attrNumToActualNum(property, startInternal);
-        const actualEnd = attrNumToActualNum(property, endInternal);
+        const nameText = `${property.nameChsFull}${property.isPercentage ? '(%)' : ''}`;
+        const lines = [];
 
-        let text = `实际值 ${actualStart} → ${actualEnd}`;
-        if (isIgnored) {
-            text += '（该组已忽略，不生效）';
-        } else if (delta !== 0) {
-            // 基础步进：衰减阈值内 1 个内部点对应的实际值增量；等于 1 时不啰嗦
-            const baseStep = property.preAttenuationIncrement;
-            text += `｜每步 ${delta} 点${baseStep !== 1 ? `（1 点 = ${baseStep}）` : ''}`;
+        if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+            // 属性觉醒没有数值含义，和表格里一样只显示属性名
+            lines.push(property.nameChsFull);
+        } else {
+            // 一步一行：体力值上限 0 → 10 / 体力值上限 10 → 20 / …
+            const lineCount = Math.min(repeatCount, maxLines);
+            for (let i = 0; i < lineCount; i++) {
+                const beforeInternal = startInternal + i * delta;
+                const afterInternal = beforeInternal + delta;
+                lines.push(`${nameText} ${attrNumToActualNum(property, beforeInternal)} → ${attrNumToActualNum(property, afterInternal)}`);
+            }
+            if (repeatCount > lineCount) {
+                lines.push(`…（共 ${repeatCount} 步，仅列出前 ${lineCount} 步）`);
+            }
         }
-        hint.textContent = text;
+
+        if (isIgnored) {
+            lines.push('（该组已忽略，不生效）');
+        }
+
+        // 一次性换掉内容，避免逐行操作旧节点
+        container.textContent = '';
+        lines.forEach(text => {
+            const line = document.createElement('div');
+            line.className = 'property-actual-line';
+            line.textContent = text;
+            container.appendChild(line);
+        });
     });
 }
 
