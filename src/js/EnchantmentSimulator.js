@@ -1256,6 +1256,50 @@ function readIntegerInput(elementId, defaultValue) {
     return Number.isFinite(parsed) ? parsed : defaultValue;
 }
 
+// 导入预览里「理解技能等级」的快捷填充：一键把 6 个素材技能等级改成 0 或 10
+// 按钮由 JS 动态插进那个小节的标题行（wiki 上的 HTML 是旧版、没有这段标记，用 JS 插才能一起生效）
+function setupImportUnderstandingQuickFill() {
+    const inputIds = ['importPreviewUnderstandingMetal', 'importPreviewUnderstandingCloth', 'importPreviewUnderstandingBeast',
+        'importPreviewUnderstandingWood', 'importPreviewUnderstandingMedicine', 'importPreviewUnderstandingMana'];
+    const inputs = inputIds.map(id => document.getElementById(id));
+    const firstInput = inputs[0];
+    if (!firstInput || !firstInput.parentElement) return;   // 页面里没有导入预览 → 跳过
+
+    // 找到「理解技能等级」那个小节（input 所在的网格 → 小节 → 标题 h4）
+    const grid = firstInput.closest('.import-preview-grid');
+    const subsection = grid ? grid.parentElement : null;
+    const header = subsection ? subsection.querySelector('h4') : null;
+    if (!grid || !subsection || !header) return;
+    if (header.classList.contains('import-understanding-header')) return;   // 已经插过了
+
+    // 一次点击把 6 个等级一起改掉；只派发一次 input 事件，避免重复算 6 遍预览
+    const applyAll = (value) => {
+        inputs.forEach(input => {
+            if (input) {
+                input.value = String(value);
+            }
+        });
+        firstInput.dispatchEvent(new Event('input', { bubbles: true }));
+        showMessage(`理解技能等级已全部设为 ${value}`);
+    };
+
+    header.classList.add('import-understanding-header');
+
+    const quickFill = document.createElement('span');
+    quickFill.className = 'import-understanding-quickfill';
+
+    [['全部 0', 0], ['全部 10', 10]].forEach(([label, value]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = label;
+        btn.title = `把 6 个理解技能等级都设为 ${value}`;
+        btn.addEventListener('click', () => applyAll(value));
+        quickFill.appendChild(btn);
+    });
+
+    header.appendChild(quickFill);
+}
+
 // 导入时的默认附魔名称：导入附魔1、导入附魔2…（挑一个没被占用的）
 // 名称改成选填后，留空就用它，避免每次都手写；也不会和已有附魔撞名（撞名会弹"是否覆盖"）
 function getDefaultImportName() {
@@ -2286,6 +2330,9 @@ function bindEvents() {
     // 结果展示事件
     bindEvent('copyResultBtn', 'click', copyResult);
     bindEvent('includeExportData', 'change', updateResultDisplay);
+
+    // 导入预览里「理解技能等级」的快捷填充按钮（全部 0 / 全部 10）
+    setupImportUnderstandingQuickFill();
 
     // 全部绑定完毕，标记一下（中途抛错时不会走到这里，下次重试会重新补绑）
     eventsBound = true;

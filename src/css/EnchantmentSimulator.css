@@ -4220,6 +4220,37 @@ body {
     font-weight: 600;
 }
 
+/* 导入预览：理解技能等级的「全部 0 / 全部 10」快捷按钮（标题行改成 flex，按钮靠右） */
+.EnchantmentSimulatorDiv .import-understanding-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.EnchantmentSimulatorDiv .import-understanding-quickfill {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.EnchantmentSimulatorDiv .import-understanding-quickfill button {
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius-sm);
+    padding: 3px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.EnchantmentSimulatorDiv .import-understanding-quickfill button:hover {
+    color: var(--es-primary-text);
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+}
+
 /* ---------- 16. 滚动条（仅本应用内的滚动容器） ---------- */
 .EnchantmentSimulatorDiv .property-compact-list::-webkit-scrollbar,
 .EnchantmentSimulatorDiv .modal-content::-webkit-scrollbar,
