@@ -535,17 +535,18 @@ function importData() {
 function resetImportPreviewFields() {
     const defaults = getImportDefaultConfig();
 
-    // 附魔名称
+    // 附魔名称（选填：留空会自动起名，不用手写）
+    const defaultName = getDefaultImportName();
     const nameInput = document.getElementById('importPreviewName');
     if (nameInput) {
         nameInput.value = '';
-        nameInput.placeholder = '请输入附魔名称（必填）';
+        nameInput.placeholder = `可留空，默认命名为「${defaultName}」`;
     }
     const nameStatus = document.getElementById('importPreviewNameStatus');
     if (nameStatus) {
         nameStatus.className = 'import-status-icon no-data';
         nameStatus.textContent = '⚠';
-        nameStatus.dataset.tooltip = '未解析到附魔名称，请手动输入（必填）';
+        nameStatus.dataset.tooltip = `未解析到附魔名称，留空将自动命名为「${defaultName}」`;
     }
 
     // 装备类型
@@ -975,11 +976,16 @@ function fillImportPreview(parseResult) {
     let record = parseResult.record;
     let missingFields = parseResult.missingFields || [];
 
-    // 附魔名称
-    // 方法3（附魔公式文本）解析时不会包含名称，保持输入框为空让用户自己填
+    // 附魔名称（选填：留空会自动起名，不用手写）
+    // 方法3（附魔公式文本）解析时不会包含名称，输入框留空即可（导入时自动命名为「导入附魔N」）
     // 方法1（原本格式）和方法2（布偶JSON）可能包含名称，有则填入
     const nameInput = document.getElementById('importPreviewName');
     const nameStatus = document.getElementById('importPreviewNameStatus');
+    // 名称已改成选填：把 HTML 里那个红色 * 收起来（wiki 上的 HTML 是旧版，所以用 JS 隐藏，两边都干净）
+    const nameRequiredMark = document.querySelector('.import-name-required');
+    if (nameRequiredMark) {
+        nameRequiredMark.style.display = 'none';
+    }
     const isFormulaMethod = parseResult.method === 'formula';
     if (record && record.getName && !isFormulaMethod) {
         nameInput.value = record.getName();
@@ -987,11 +993,12 @@ function fillImportPreview(parseResult) {
         nameStatus.textContent = '✓';
         delete nameStatus.dataset.tooltip;
     } else {
+        const defaultName = getDefaultImportName();
         nameInput.value = '';
-        nameInput.placeholder = '请输入附魔名称（必填）';
+        nameInput.placeholder = `可留空，默认命名为「${defaultName}」`;
         nameStatus.className = 'import-status-icon no-data';
         nameStatus.textContent = '⚠';
-        nameStatus.dataset.tooltip = '未解析到附魔名称，请手动输入（必填）';
+        nameStatus.dataset.tooltip = `未解析到附魔名称，留空将自动命名为「${defaultName}」`;
     }
 
     // 监听名称输入变化，实时更新状态（使用命名函数避免重复绑定）
@@ -1003,9 +1010,10 @@ function fillImportPreview(parseResult) {
                 status.textContent = '✓';
                 delete status.dataset.tooltip;
             } else {
+                const defaultName = getDefaultImportName();
                 status.className = 'import-status-icon no-data';
                 status.textContent = '⚠';
-                status.dataset.tooltip = '附魔名称不能为空，请手动输入';
+                status.dataset.tooltip = `留空将自动命名为「${defaultName}」`;
             }
         });
         nameInput._nameInputBound = true;
@@ -1246,6 +1254,18 @@ function readIntegerInput(elementId, defaultValue) {
     const element = document.getElementById(elementId);
     const parsed = element ? parseInt(element.value, 10) : NaN;
     return Number.isFinite(parsed) ? parsed : defaultValue;
+}
+
+// 导入时的默认附魔名称：导入附魔1、导入附魔2…（挑一个没被占用的）
+// 名称改成选填后，留空就用它，避免每次都手写；也不会和已有附魔撞名（撞名会弹"是否覆盖"）
+function getDefaultImportName() {
+    let counter = 1;
+    let name = `导入附魔${counter}`;
+    while (enchantmentList.some(item => item.name === name)) {
+        counter++;
+        name = `导入附魔${counter}`;
+    }
+    return name;
 }
 
 /**
@@ -1506,11 +1526,10 @@ function executeImport() {
     }
 
     // 从预览中获取用户修改后的值
-    const finalName = document.getElementById('importPreviewName').value.trim();
+    // 附魔名称是选填的：留空就自动起一个不重复的默认名（导入附魔1、导入附魔2…），不必每次都手写
+    let finalName = document.getElementById('importPreviewName').value.trim();
     if (!finalName) {
-        alert('请输入附魔名称后再导入');
-        document.getElementById('importPreviewName').focus();
-        return;
+        finalName = getDefaultImportName();
     }
     const equipmentType = document.getElementById('importPreviewEquipmentType').value;
     const playerLevel = readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL);
@@ -1603,7 +1622,7 @@ function executeImport() {
 
         // 关闭弹窗
         closeImportModal();
-        showMessage('导入成功');
+        showMessage(`导入成功：${finalName}`);
     } catch (error) {
         alert('导入失败: ' + error.message);
     }
