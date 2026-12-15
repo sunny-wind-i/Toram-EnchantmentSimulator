@@ -1879,17 +1879,51 @@ function updateSelectedPropertiesFromImport() {
     updateTableHeader();
 }
 
+// ==================== 安全事件绑定工具 ====================
+
+/**
+ * 安全绑定事件（按元素 id）
+ * 元素不存在时打印告警并跳过，避免一处元素缺失导致 bindEvents() 后续的绑定全部中断
+ * @param {string} id - 元素 id
+ * @param {string} eventType - 事件类型，如 'click'
+ * @param {Function} handler - 事件处理函数
+ */
+function bindEvent(id, eventType, handler) {
+    const el = document.getElementById(id);
+    if (!el) {
+        console.warn(`[附魔模拟器] 未找到元素 #${id}，已跳过 ${eventType} 事件绑定`);
+        return;
+    }
+    el.addEventListener(eventType, handler);
+}
+
+/**
+ * 安全绑定事件（按 CSS 选择器）
+ * 选择器未命中元素时打印告警并跳过
+ * @param {string} selector - CSS 选择器，如 '#importModal .close'
+ * @param {string} eventType - 事件类型
+ * @param {Function} handler - 事件处理函数
+ */
+function bindSelectorEvent(selector, eventType, handler) {
+    const el = document.querySelector(selector);
+    if (!el) {
+        console.warn(`[附魔模拟器] 未找到元素 ${selector}，已跳过 ${eventType} 事件绑定`);
+        return;
+    }
+    el.addEventListener(eventType, handler);
+}
+
 // 绑定事件
 function bindEvents() {
     // 基础信息事件 (桌面端)
-    document.getElementById('equipmentType').addEventListener('change', onEquipmentTypeChange);
-    document.getElementById('playerLevel').addEventListener('change', onPlayerLevelChange);
-    document.getElementById('equipmentPotential').addEventListener('change', onEquipmentPotentialChange);
-    document.getElementById('smithingLevel').addEventListener('change', onSmithingLevelChange);
-    document.getElementById('enchantmentName').addEventListener('change', onEnchantmentNameChange);
-    document.getElementById('enchantmentSelector').addEventListener('change', onEnchantmentSelectorChange);
-    document.getElementById('newEnchantmentBtn').addEventListener('click', createNewEnchantment);
-    document.getElementById('deleteEnchantmentBtn').addEventListener('click', deleteCurrentEnchantment);
+    bindEvent('equipmentType', 'change', onEquipmentTypeChange);
+    bindEvent('playerLevel', 'change', onPlayerLevelChange);
+    bindEvent('equipmentPotential', 'change', onEquipmentPotentialChange);
+    bindEvent('smithingLevel', 'change', onSmithingLevelChange);
+    bindEvent('enchantmentName', 'change', onEnchantmentNameChange);
+    bindEvent('enchantmentSelector', 'change', onEnchantmentSelectorChange);
+    bindEvent('newEnchantmentBtn', 'click', createNewEnchantment);
+    bindEvent('deleteEnchantmentBtn', 'click', deleteCurrentEnchantment);
     // document.getElementById('saveEnchantmentBtn').addEventListener('click', saveCurrentEnchantment);
 
     // 基础信息事件 (移动端和平板端)
@@ -1911,7 +1945,7 @@ function bindEvents() {
     // 同步输入事件，确保桌面端和移动端数据同步
     // 附魔名称同步
     if (document.getElementById('enchantmentName') && mobileEnchantmentName) {
-        document.getElementById('enchantmentName').addEventListener('input', function () {
+        bindEvent('enchantmentName', 'input', function () {
             mobileEnchantmentName.value = this.value;
         });
 
@@ -1945,29 +1979,29 @@ function bindEvents() {
     }
 
     // 更多配置事件
-    document.getElementById('moreConfigBtn').addEventListener('click', showMoreConfig);
-    document.getElementById('saveConfigBtn').addEventListener('click', saveConfig);
+    bindEvent('moreConfigBtn', 'click', showMoreConfig);
+    bindEvent('saveConfigBtn', 'click', saveConfig);
 
     // 添加导出按钮事件监听器
-    document.getElementById('exportBtn').addEventListener('click', exportData);
+    bindEvent('exportBtn', 'click', exportData);
 
     // 添加导入按钮事件监听器
-    document.getElementById('importBtn').addEventListener('click', importData);
+    bindEvent('importBtn', 'click', importData);
 
     // ==================== 导入弹窗事件绑定 ====================
     // 关闭导入弹窗
-    document.querySelector('#importModal .close').addEventListener('click', closeImportModal);
+    bindSelectorEvent('#importModal .close', 'click', closeImportModal);
     // document.getElementById('importModal').addEventListener('click', function (event) {
     //     if (event.target === this) closeImportModal();
     // });
 
     // 浏览文件按钮
-    document.getElementById('importBrowseBtn').addEventListener('click', function () {
+    bindEvent('importBrowseBtn', 'click', function () {
         document.getElementById('importFileInput').click();
     });
 
     // 文件输入变化
-    document.getElementById('importFileInput').addEventListener('change', function (event) {
+    bindEvent('importFileInput', 'change', function (event) {
         const file = event.target.files[0];
         if (file) {
             document.getElementById('importFileName').textContent = file.name;
@@ -1983,36 +2017,39 @@ function bindEvents() {
     const dropZone = document.getElementById('importDropZone');
     const dragOverlay = document.getElementById('importDragOverlay');
 
-    dropZone.addEventListener('dragover', function (event) {
-        event.preventDefault();
-        this.classList.add('drag-over');
-        dragOverlay.classList.remove('hidden');
-    });
+    // 拖拽区或遮罩缺失时整体跳过，避免在此处中断后续绑定
+    if (dropZone && dragOverlay) {
+        dropZone.addEventListener('dragover', function (event) {
+            event.preventDefault();
+            this.classList.add('drag-over');
+            dragOverlay.classList.remove('hidden');
+        });
 
-    dropZone.addEventListener('dragleave', function (event) {
-        event.preventDefault();
-        this.classList.remove('drag-over');
-        dragOverlay.classList.add('hidden');
-    });
+        dropZone.addEventListener('dragleave', function (event) {
+            event.preventDefault();
+            this.classList.remove('drag-over');
+            dragOverlay.classList.add('hidden');
+        });
 
-    dropZone.addEventListener('drop', function (event) {
-        event.preventDefault();
-        this.classList.remove('drag-over');
-        dragOverlay.classList.add('hidden');
+        dropZone.addEventListener('drop', function (event) {
+            event.preventDefault();
+            this.classList.remove('drag-over');
+            dragOverlay.classList.add('hidden');
 
-        const file = event.dataTransfer.files[0];
-        if (file) {
-            document.getElementById('importFileName').textContent = file.name;
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                document.getElementById('importTextarea').value = e.target.result;
-            };
-            reader.readAsText(file);
-        }
-    });
+            const file = event.dataTransfer.files[0];
+            if (file) {
+                document.getElementById('importFileName').textContent = file.name;
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    document.getElementById('importTextarea').value = e.target.result;
+                };
+                reader.readAsText(file);
+            }
+        });
+    }
 
     // 解析按钮
-    document.getElementById('importParseBtn').addEventListener('click', function () {
+    bindEvent('importParseBtn', 'click', function () {
         const text = document.getElementById('importTextarea').value.trim();
         if (!text) {
             showMessage('请输入或选择要导入的数据');
@@ -2032,23 +2069,23 @@ function bindEvents() {
     });
 
     // 确认导入按钮
-    document.getElementById('importConfirmBtn').addEventListener('click', executeImport);
+    bindEvent('importConfirmBtn', 'click', executeImport);
 
     // ==================== 导出弹窗事件绑定 ====================
     // 关闭导出弹窗
-    document.querySelector('#exportModal .close').addEventListener('click', closeExportModal);
-    document.getElementById('exportModal').addEventListener('click', function (event) {
+    bindSelectorEvent('#exportModal .close', 'click', closeExportModal);
+    bindEvent('exportModal', 'click', function (event) {
         if (event.target === this) closeExportModal();
     });
 
     // 导出为原本格式
-    document.getElementById('exportOriginalBtn').addEventListener('click', exportOriginalAndCopy);
+    bindEvent('exportOriginalBtn', 'click', exportOriginalAndCopy);
 
     // 导出为布偶的魔法书格式
-    document.getElementById('exportCyteriaBtn').addEventListener('click', exportCyteriaFormat);
+    bindEvent('exportCyteriaBtn', 'click', exportCyteriaFormat);
 
     // 布偶导出元素选择弹窗事件
-    document.getElementById('cyteriaElementConfirmBtn').addEventListener('click', function () {
+    bindEvent('cyteriaElementConfirmBtn', 'click', function () {
         const selectedOption = document.querySelector('.cyteria-element-option.selected');
         if (selectedOption) {
             const elementBase = selectedOption.dataset.element;
@@ -2058,15 +2095,15 @@ function bindEvents() {
             alert('请选择一个元素');
         }
     });
-    document.getElementById('cyteriaElementCancelBtn').addEventListener('click', function () {
+    bindEvent('cyteriaElementCancelBtn', 'click', function () {
         document.getElementById('cyteriaElementModal').classList.add('hidden');
     });
     // 元素选择弹窗关闭按钮
-    document.querySelector('#cyteriaElementModal .close').addEventListener('click', function () {
+    bindSelectorEvent('#cyteriaElementModal .close', 'click', function () {
         document.getElementById('cyteriaElementModal').classList.add('hidden');
     });
     // 点击模态框外部关闭
-    document.getElementById('cyteriaElementModal').addEventListener('click', function (event) {
+    bindEvent('cyteriaElementModal', 'click', function (event) {
         if (event.target === this) {
             this.classList.add('hidden');
         }
@@ -2080,7 +2117,7 @@ function bindEvents() {
     });
 
     // 选择属性按钮事件 (桌面端)
-    document.getElementById('selectPropertiesBtn').addEventListener('click', showPropertySelection);
+    bindEvent('selectPropertiesBtn', 'click', showPropertySelection);
 
     // 选择属性按钮事件 (移动端)
     const mobileSelectPropertiesBtn = document.getElementById('selectPropertiesBtnMobile');
@@ -2089,7 +2126,7 @@ function bindEvents() {
     }
 
     // 更多配置事件 (桌面端)
-    document.getElementById('moreConfigBtn').addEventListener('click', showMoreConfig);
+    bindEvent('moreConfigBtn', 'click', showMoreConfig);
 
     // 更多配置事件 (移动端)
     const mobileMoreConfigBtn = document.getElementById('moreConfigBtnMobile');
@@ -2098,11 +2135,11 @@ function bindEvents() {
     }
 
     // 关闭更多配置弹窗事件
-    document.querySelector('#moreConfigModal .close').addEventListener('click', closeMoreConfig);
+    bindSelectorEvent('#moreConfigModal .close', 'click', closeMoreConfig);
     // 属性选择事件
-    document.getElementById('selectPropertiesBtn').addEventListener('click', showPropertySelection);
-    document.getElementById('confirmPropertiesBtn').addEventListener('click', confirmProperties);
-    document.querySelector('#propertySelectionModal .close').addEventListener('click', closePropertySelection);
+    bindEvent('selectPropertiesBtn', 'click', showPropertySelection);
+    bindEvent('confirmPropertiesBtn', 'click', confirmProperties);
+    bindSelectorEvent('#propertySelectionModal .close', 'click', closePropertySelection);
 
     // 搜索输入事件（实时过滤）
     const searchInput = document.getElementById('propertySearchInput');
@@ -2156,65 +2193,65 @@ function bindEvents() {
     });
 
     // 表格事件
-    document.getElementById('enchantTable').addEventListener('click', onTableClick);
-    document.getElementById('enchantTable').addEventListener('contextmenu', onTableContextMenu);
-    document.getElementById('enchantTable').addEventListener('dblclick', onTableDblClick);
-    document.getElementById('enchantTable').addEventListener('touchstart', onTableTouchStart);
-    document.getElementById('enchantTable').addEventListener('touchmove', onTableTouchMove);
-    document.getElementById('enchantTable').addEventListener('touchend', onTableTouchEnd);
-    document.getElementById('tableViewModeBtn').addEventListener('click', switchViewMode);
+    bindEvent('enchantTable', 'click', onTableClick);
+    bindEvent('enchantTable', 'contextmenu', onTableContextMenu);
+    bindEvent('enchantTable', 'dblclick', onTableDblClick);
+    bindEvent('enchantTable', 'touchstart', onTableTouchStart);
+    bindEvent('enchantTable', 'touchmove', onTableTouchMove);
+    bindEvent('enchantTable', 'touchend', onTableTouchEnd);
+    bindEvent('tableViewModeBtn', 'click', switchViewMode);
 
     // 悬浮工具栏事件
-    document.getElementById('addStepBtn').addEventListener('click', onAddStep);
-    document.getElementById('subtractStepBtn').addEventListener('click', onSubtractStep);
-    document.getElementById('editPropertyBtn').addEventListener('click', showEditPropertyModal);
-    document.getElementById('operationMenuBtn').addEventListener('click', showOperationMenu);
-    document.getElementById('switchViewBtn').addEventListener('click', switchViewMode);
-    document.querySelector('#operationMenuModal .close').addEventListener('click', closeOperationMenu);
+    bindEvent('addStepBtn', 'click', onAddStep);
+    bindEvent('subtractStepBtn', 'click', onSubtractStep);
+    bindEvent('editPropertyBtn', 'click', showEditPropertyModal);
+    bindEvent('operationMenuBtn', 'click', showOperationMenu);
+    bindEvent('switchViewBtn', 'click', switchViewMode);
+    bindSelectorEvent('#operationMenuModal .close', 'click', closeOperationMenu);
 
     // 绑定属性编辑弹窗事件
-    document.querySelector('#editPropertyModal .close').addEventListener('click', closeEditPropertyModal);
-    document.getElementById('minValueBtn').addEventListener('click', setMinValue);
-    document.getElementById('decreaseValueBtn').addEventListener('click', decreaseValue);
-    document.getElementById('increaseValueBtn').addEventListener('click', increaseValue);
-    document.getElementById('maxValueBtn').addEventListener('click', setMaxValue);
-    document.getElementById('deleteValueBtn').addEventListener('click', deleteValue);
-    document.getElementById('propertyValueInput').addEventListener('input', onPropertyValueInput);
-    document.getElementById('propertyValueInput').addEventListener('change', onPropertyValueChanged);
-    document.getElementById('propertyValueSlider').addEventListener('input', onPropertyValueSliderChange);
+    bindSelectorEvent('#editPropertyModal .close', 'click', closeEditPropertyModal);
+    bindEvent('minValueBtn', 'click', setMinValue);
+    bindEvent('decreaseValueBtn', 'click', decreaseValue);
+    bindEvent('increaseValueBtn', 'click', increaseValue);
+    bindEvent('maxValueBtn', 'click', setMaxValue);
+    bindEvent('deleteValueBtn', 'click', deleteValue);
+    bindEvent('propertyValueInput', 'input', onPropertyValueInput);
+    bindEvent('propertyValueInput', 'change', onPropertyValueChanged);
+    bindEvent('propertyValueSlider', 'input', onPropertyValueSliderChange);
 
     // 增加步骤选项事件
-    document.getElementById('addStepMenuBtn').addEventListener('click', showAddStepOptions);
-    document.getElementById('copyStepBtn').addEventListener('click', copyStep);
-    document.getElementById('pasteStepBtn').addEventListener('click', showPasteStepOptions);
-    document.getElementById('toggleIgnoreBtn').addEventListener('click', toggleIgnoreStep);
+    bindEvent('addStepMenuBtn', 'click', showAddStepOptions);
+    bindEvent('copyStepBtn', 'click', copyStep);
+    bindEvent('pasteStepBtn', 'click', showPasteStepOptions);
+    bindEvent('toggleIgnoreBtn', 'click', toggleIgnoreStep);
 
     // 操作菜单事件
-    document.getElementById('undoBtn').addEventListener('click', undoStep);
-    document.getElementById('clearBtn').addEventListener('click', showClearOptions);
-    document.getElementById('deleteRow').addEventListener('click', deleteStep);
-    document.getElementById('addStepMenuBtn').addEventListener('click', showAddStepOptions);
-    document.getElementById('copyStepBtn').addEventListener('click', copyStep);
-    document.getElementById('pasteStepBtn').addEventListener('click', showPasteStepOptions);
-    document.getElementById('toggleIgnoreBtn').addEventListener('click', toggleIgnoreStep);
+    bindEvent('undoBtn', 'click', undoStep);
+    bindEvent('clearBtn', 'click', showClearOptions);
+    bindEvent('deleteRow', 'click', deleteStep);
+    bindEvent('addStepMenuBtn', 'click', showAddStepOptions);
+    bindEvent('copyStepBtn', 'click', copyStep);
+    bindEvent('pasteStepBtn', 'click', showPasteStepOptions);
+    bindEvent('toggleIgnoreBtn', 'click', toggleIgnoreStep);
 
     // 清空选项事件
-    document.querySelector('#clearOptionsModal .close').addEventListener('click', closeClearOptions);
-    document.getElementById('clearCellBtn').addEventListener('click', clearCell);
-    document.getElementById('clearStepBtn').addEventListener('click', clearStepValues);
+    bindSelectorEvent('#clearOptionsModal .close', 'click', closeClearOptions);
+    bindEvent('clearCellBtn', 'click', clearCell);
+    bindEvent('clearStepBtn', 'click', clearStepValues);
     // document.getElementById('deleteStepBtn').addEventListener('click', deleteStep);
-    document.getElementById('deleteEmptyStepsBtn').addEventListener('click', deleteEmptySteps);
-    document.getElementById('deleteAllStepsBtn').addEventListener('click', deleteAllSteps);
+    bindEvent('deleteEmptyStepsBtn', 'click', deleteEmptySteps);
+    bindEvent('deleteAllStepsBtn', 'click', deleteAllSteps);
 
     // 增加步骤选项事件
-    document.querySelector('#addStepOptionsModal .close').addEventListener('click', closeAddStepOptions);
-    document.getElementById('addStepAboveBtn').addEventListener('click', addStepAbove);
-    document.getElementById('addStepBelowBtn').addEventListener('click', addStepBelow);
+    bindSelectorEvent('#addStepOptionsModal .close', 'click', closeAddStepOptions);
+    bindEvent('addStepAboveBtn', 'click', addStepAbove);
+    bindEvent('addStepBelowBtn', 'click', addStepBelow);
 
     // 粘贴步骤选项事件
-    document.querySelector('#pasteStepOptionsModal .close').addEventListener('click', closePasteStepOptions);
-    document.getElementById('pasteStepAboveBtn').addEventListener('click', pasteStepAbove);
-    document.getElementById('pasteStepBelowBtn').addEventListener('click', pasteStepBelow);
+    bindSelectorEvent('#pasteStepOptionsModal .close', 'click', closePasteStepOptions);
+    bindEvent('pasteStepAboveBtn', 'click', pasteStepAbove);
+    bindEvent('pasteStepBelowBtn', 'click', pasteStepBelow);
 
     // 点击模态框外部关闭
     document.addEventListener('click', function (event) {
@@ -2244,8 +2281,8 @@ function bindEvents() {
     });
 
     // 结果展示事件
-    document.getElementById('copyResultBtn').addEventListener('click', copyResult);
-    document.getElementById('includeExportData').addEventListener('change', updateResultDisplay);
+    bindEvent('copyResultBtn', 'click', copyResult);
+    bindEvent('includeExportData', 'change', updateResultDisplay);
 
 }
 
