@@ -3310,10 +3310,11 @@ body {
     --es-text-3: #63708a;
 
     /* 主色（低饱和钢蓝） */
-    --es-primary: #43739f;
-    --es-primary-hover: #3a648b;
-    --es-primary-soft: #eaf3fc;
-    --es-primary-border: #bcd5ec;
+    --es-primary: #4a7aa4;        /* 填充色（白字 4.55:1） */
+    --es-primary-text: #3f6d97;   /* 浅色底上的文字/图标（白底 5.46 / 浅蓝底 4.97） */
+    --es-primary-hover: #417098;
+    --es-primary-soft: #eef5fd;
+    --es-primary-border: #c2d9ef;
 
     /* 语义色（都压过饱和度） */
     --es-success: #4f8464;
@@ -3330,7 +3331,7 @@ body {
     --es-radius-sm: 6px;
     --es-shadow: 0 1px 2px rgba(55, 69, 90, .04), 0 6px 18px rgba(55, 69, 90, .05);
     --es-shadow-lg: 0 12px 30px rgba(55, 69, 90, .14);
-    --es-ring: 0 0 0 3px rgba(120, 165, 210, .32);
+    --es-ring: 0 0 0 3px rgba(130, 175, 220, .34);
 
         --es-grid: #e8eff8;
     --es-success-soft: #eef5ef;
@@ -3470,7 +3471,7 @@ body {
 .EnchantmentSimulatorDiv .modal-action-btn:hover {
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     box-shadow: none;
     transform: none;
 }
@@ -3531,7 +3532,7 @@ body {
 .EnchantmentSimulatorDiv .value-btn:hover {
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     box-shadow: none;
     transform: none;
 }
@@ -3556,7 +3557,7 @@ body {
 .EnchantmentSimulatorDiv .view-mode-control .control-btn:hover {
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     box-shadow: none;
     transform: none;
 }
@@ -3600,7 +3601,7 @@ body {
 .EnchantmentSimulatorDiv .toolbar-btn:hover {
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     transform: none;
     box-shadow: none;
 }
@@ -3751,7 +3752,7 @@ body {
 .EnchantmentSimulatorDiv .add-step-options-modal li:hover,
 .EnchantmentSimulatorDiv .paste-step-options-modal li:hover,
 .EnchantmentSimulatorDiv .view-mode-modal li:hover {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
     box-shadow: none;
@@ -3842,7 +3843,7 @@ body {
     accent-color: var(--es-primary);
 }
 .EnchantmentSimulatorDiv .compact-property-item input:checked ~ .compact-property-label .prop-name {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     font-weight: 600;
 }
 .EnchantmentSimulatorDiv .recommend-toggle input:checked + .toggle-slider {
@@ -3955,7 +3956,7 @@ body {
     padding: 8px 12px;
 }
 .EnchantmentSimulatorDiv #editPropertyModal .value-btn:hover {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
     transform: none;
@@ -4011,7 +4012,7 @@ body {
     font-weight: 600;
 }
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .repeat-count-controls .value-btn:hover {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
 }
@@ -4023,7 +4024,7 @@ body {
     font-weight: 600;
 }
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .value-buttons button:hover {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
 }
@@ -4046,7 +4047,7 @@ body {
     border-radius: var(--es-radius);
 }
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .cancel-btn:hover {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
     box-shadow: none;
@@ -4062,7 +4063,7 @@ body {
     border: 1px solid var(--es-border-strong);
 }
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn:first-child:hover {
-    color: var(--es-primary);
+    color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border-color: var(--es-primary-border);
     box-shadow: none;
