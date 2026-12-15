@@ -1865,13 +1865,6 @@ function updateSelectedPropertiesFromImport() {
     // 直接从EnchantRecord中获取选中的属性（保持顺序）
     selectedProperties = [...enchantRecord.getSelectedProperties()];
 
-    // 同步更新属性选择弹窗中的复选框状态
-    document.querySelectorAll('#propertyCategoryList input[type="checkbox"]').forEach(checkbox => {
-        const propertyId = checkbox.dataset.propertyId;
-        const isSelected = selectedProperties.some(prop => prop.id === propertyId);
-        checkbox.checked = isSelected;
-    });
-
     // 更新已选择属性显示
     updateSelectedPropertiesDisplay();
 
@@ -2172,21 +2165,6 @@ function bindEvents() {
             setTimeout(restorePreviousSelections, 10);
         });
     }
-
-    // 属性分类展开/收起和复选框事件
-    document.querySelectorAll('#propertyCategoryList .property-category-header').forEach(header => {
-        header.addEventListener('click', function () {
-            const categoryContent = this.nextElementSibling;
-            categoryContent.classList.toggle('expanded');
-            const toggleSymbol = this.querySelector('span:last-child');
-            toggleSymbol.textContent = categoryContent.classList.contains('expanded') ? '−' : '+';
-        });
-    });
-
-    // 为复选框添加事件监听器
-    document.querySelectorAll('#propertyCategoryList input[type="checkbox"]').forEach(checkbox => {
-        checkbox.addEventListener('change', onPropertyCheckboxChange);
-    });
 
     // 表格事件
     bindEvent('enchantTable', 'click', onTableClick);
@@ -2590,12 +2568,6 @@ function loadPropertyCompactList() {
     container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
         cb.addEventListener('change', onPropertyCheckboxChange);
     });
-}
-
-// 加载属性分类列表（保留用于兼容，但不再使用）
-function loadPropertyCategoryList() {
-    // 使用新的紧凑列表替代
-    loadPropertyCompactList();
 }
 
 // 属性复选框变化事件
