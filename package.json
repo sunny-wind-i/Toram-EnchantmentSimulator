@@ -1,7 +1,8 @@
 {
   "scripts": {
     "dev": "webpack serve --config config/webpack.dev.js",
-    "build": "webpack --config config/webpack.pro.js"
+    "build": "webpack --config config/webpack.pro.js",
+    "image": "node --no-warnings scripts/generate-property-table-image.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.28.4",

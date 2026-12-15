@@ -2,201 +2,214 @@ import { attrNumToActualNum, calAttrMaxLimit, calAttrMinLimit, calDoublePotlAtta
 import PropertyManager from "./modules/PropertyManager.js";
 import GameDefaults from "./modules/GameDefaults.js";
 
-// 默认玩家等级
-let playerLevel = GameDefaults.PLAYER_LEVEL;
 const PM = new PropertyManager();
 
-// 更新表格函数
-function updateTable() {
-    // 清空现有表格内容
-    $('#properties-table tbody').empty();
+// 空值占位符
+const EMPTY = '—';
 
-    // 获取所有属性
+// 支持 URL 参数：?shot=1 截图模式（隐藏交互控件）、?level=310 指定玩家等级、?date=2026-12-15 指定日期
+const urlParams = new URLSearchParams(window.location.search);
+const isShotMode = urlParams.get('shot') === '1';
+const dateParam = urlParams.get('date');
+
+// 玩家等级（默认取 GameDefaults.PLAYER_LEVEL）
+let playerLevel = Number(urlParams.get('level')) || GameDefaults.PLAYER_LEVEL;
+
+// 本地日期 yyyy-MM-dd
+function formatToday() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// 表格列定义：表头文字 + 取值函数
+// （取自原先的 12 列布局，其中"附魔类型"改成了分组标题行，所以少一列）
+const COLUMNS = [
+    {
+        title: '属性',
+        get: (p) => p.nameChsFull + (p.isPercentage ? '%' : '')
+    },
+    {
+        title: '属性下限',
+        get: (p) => attrNumToActualNum(p, calAttrMinLimit(p, playerLevel))
+    },
+    {
+        title: '属性上限',
+        get: (p) => attrNumToActualNum(p, calAttrMaxLimit(p, playerLevel))
+    },
+    {
+        title: '衰减阈值',
+        get: (p) => p.attenuationThreshold === null || p.attenuationThreshold === undefined
+            ? EMPTY
+            : attrNumToActualNum(p, p.attenuationThreshold)
+    },
+    {
+        title: '衰减前步进',
+        get: (p) => p.preAttenuationIncrement
+    },
+    {
+        title: '衰减后步进',
+        get: (p) => p.postAttenuationIncrement
+    },
+    {
+        title: '基础耗潜',
+        get: (p) => p.basePotentialCost
+    },
+    {
+        title: '双倍耗潜部位',
+        get: (p) => p.isWeaponDoublePotential ? '武器' : p.isArmorDoublePotential ? '身体装备' : EMPTY
+    },
+    {
+        title: '双倍退潜值',
+        get: (p) => {
+            const value = calDoublePotlAttain(p, playerLevel);
+            return value === null || value === undefined ? EMPTY : value;
+        }
+    },
+    {
+        title: '基础耗材',
+        get: (p) => p.baseMaterialCost
+    },
+    {
+        title: '素材类型',
+        get: (p) => p.materialType.nameChsFull
+    }
+];
+
+// 创建元素的小工具
+function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) {
+        element.className = className;
+    }
+    if (text !== undefined) {
+        element.textContent = text;
+    }
+    return element;
+}
+
+// 更新副标题（玩家等级 + 日期）
+function updateSubtitle() {
+    const subtitle = document.getElementById('pt-sub');
+    if (subtitle) {
+        subtitle.textContent = `玩家等级 ${playerLevel}　｜　生成日期 ${dateParam || formatToday()}`;
+    }
+}
+
+// 重建表格内容（按附魔类型分组显示）
+function updateTable() {
+    const tbody = document.getElementById('pt-tbody');
+    if (!tbody) return;
+    tbody.textContent = '';
+
     const properties = PM.getAllProperties();
 
-    // 用于跟踪当前附魔类型，以便交替背景色
-    let currentEnchantType = null;
-    let isLightBackground = true;
-
-    // 填充表格数据
-    properties.forEach(property => {
-        const $row = $('<tr>');
-        // 1 $headerRow.append($('<th>').text('附魔类型'));
-        // 2 $headerRow.append($('<th>').text('中文全名'));
-        // 3 $headerRow.append($('<th>').text('属性下限'));
-        // 4 $headerRow.append($('<th>').text('属性上限'));
-        // 5 $headerRow.append($('<th>').text('衰减阈值'));
-        // 6 $headerRow.append($('<th>').text('步进1'));
-        // 7 $headerRow.append($('<th>').text('步进2'));
-        // 8 $headerRow.append($('<th>').text('基础耗潜'));
-        // 9 $headerRow.append($('<th>').text('双倍潜力'));
-        // 10 $headerRow.append($('<th>').text('双倍退潜值'));
-        // 11 $headerRow.append($('<th>').text('基础耗材'));
-        // 12 $headerRow.append($('<th>').text('素材类型'));
-
-        // 检查附魔类型是否改变，如果改变则切换背景色
-        if (currentEnchantType !== property.enchantType.nameChsFull) {
-            currentEnchantType = property.enchantType.nameChsFull;
-            isLightBackground = !isLightBackground;
+    // 先按附魔类型分组，同时保持原有顺序
+    const groups = [];
+    properties.forEach((property) => {
+        const typeName = property.enchantType.nameChsFull;
+        let group = groups[groups.length - 1];
+        if (!group || group.typeName !== typeName) {
+            group = { typeName, properties: [] };
+            groups.push(group);
         }
+        group.properties.push(property);
+    });
 
-        // 根据附魔类型设置不同的背景颜色
-        if (isLightBackground) {
-            $row.addClass('light-background');
-        } else {
-            $row.addClass('dark-background');
-        }
+    // 数据行斑马纹开关（每组重新开始，视觉上更整齐）
+    groups.forEach((group) => {
+        // 分组标题行
+        const groupRow = createElement('tr', 'pt-group-row');
+        const groupCell = createElement('td');
+        groupCell.colSpan = COLUMNS.length;
+        groupCell.appendChild(createElement('span', null, group.typeName));
+        groupCell.appendChild(createElement('span', 'pt-group-count', `（${group.properties.length} 项）`));
+        groupRow.appendChild(groupCell);
+        tbody.appendChild(groupRow);
 
-        // 第一列：附魔类型
-        $row.append($('<td>').text(property.enchantType.nameChsFull));
-
-        // 第二列：属性类型中文全名
-        $row.append($('<td>').text(property.nameChsFull + (property.isPercentage ? "%" : "")));
-
-        // 第三列：属性下限
-        const minLimit = calAttrMinLimit(property, playerLevel);
-        const actualMinLimit = attrNumToActualNum(property, minLimit);
-        $row.append($('<td>').text(actualMinLimit));
-
-        // 第四列：属性上限
-        const maxLimit = calAttrMaxLimit(property, playerLevel);
-        const actualMaxLimit = attrNumToActualNum(property, maxLimit);
-        $row.append($('<td>').text(actualMaxLimit));
-
-        // 第五列：衰减阈值
-        const actualAttenuationThreshold = attrNumToActualNum(property, property.attenuationThreshold);
-        $row.append($('<td>').text(actualAttenuationThreshold));
-
-        // 第六列：200级以下步进值
-        $row.append($('<td>').text(property.preAttenuationIncrement));
-
-        // 第七列：200级以上步进值
-        $row.append($('<td>').text(property.postAttenuationIncrement));
-
-        // 第八列：基础潜力消耗
-        $row.append($('<td>').text(property.basePotentialCost));
-
-        // 第九列：双倍耗潜部位
-        $row.append($('<td>').text(property.isWeaponDoublePotential ? "武器" : property.isArmorDoublePotential ? "身体装备" : ""));
-
-        // 第十列：双倍退潜潜力值
-        const doublePotl = calDoublePotlAttain(property, playerLevel);
-        $row.append($('<td>').text(doublePotl !== null ? doublePotl : ''));
-
-        // 第十一列：基础耗材
-        $row.append($('<td>').text(property.baseMaterialCost));
-
-        // 第十二列：素材类型
-        $row.append($('<td>').text(property.materialType.nameChsFull));
-
-        $('#properties-table tbody').append($row);
+        // 该分组内的数据行
+        group.properties.forEach((property, index) => {
+            const row = createElement('tr');
+            if (index % 2 === 1) {
+                row.className = 'pt-row-alt';
+            }
+            COLUMNS.forEach((column) => {
+                const value = column.get(property);
+                row.appendChild(createElement('td', null, String(value)));
+            });
+            tbody.appendChild(row);
+        });
     });
 }
 
-$(document).ready(function () {
-    // 创建玩家等级输入区域
-    const $levelContainer = $('<div>').addClass('level-container');
+// 初始化页面
+function init() {
+    document.body.classList.toggle('pt-shot', isShotMode);
 
-    const $levelLabel = $('<label>').addClass('level-label').text('玩家等级: ');
+    // 页面骨架
+    const page = createElement('div', 'pt-page');
 
-    const $levelInput = $('<input>').attr({
-        'type': 'number',
-        'id': 'player-level',
-        'min': '200',
-        'step': '10',
-        'value': playerLevel
-    }).addClass('level-input');
+    // 标题区
+    const header = createElement('header', 'pt-header');
+    header.appendChild(createElement('h1', 'pt-title', '托拉姆物语 · 附魔属性表'));
+    const subtitle = createElement('p', 'pt-sub');
+    subtitle.id = 'pt-sub';
+    header.appendChild(subtitle);
+    page.appendChild(header);
 
-    $levelContainer.append($levelLabel);
-    $levelContainer.append($levelInput);
+    // 玩家等级控件（截图模式下由 CSS 隐藏）
+    const controls = createElement('div', 'pt-controls');
+    const levelLabel = createElement('label', null, '玩家等级');
+    levelLabel.htmlFor = 'player-level';
+    controls.appendChild(levelLabel);
+    const levelInput = document.createElement('input');
+    levelInput.type = 'number';
+    levelInput.id = 'player-level';
+    levelInput.min = '200';
+    levelInput.step = '10';
+    levelInput.value = String(playerLevel);
+    controls.appendChild(levelInput);
+    controls.appendChild(createElement('span', 'pt-controls-hint', '修改等级会联动更新属性上下限与双倍退潜值'));
+    page.appendChild(controls);
 
-    // 将等级输入区域添加到页面
-    $('body').append($levelContainer);
+    // 表格
+    const table = createElement('table');
+    table.id = 'properties-table';
+    const thead = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    COLUMNS.forEach((column) => {
+        headerRow.appendChild(createElement('th', null, column.title));
+    });
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
 
-    // 创建表格
-    const $table = $('<table>').attr('id', 'properties-table');
-    const $thead = $('<thead>');
-    const $tbody = $('<tbody>');
+    const tbody = document.createElement('tbody');
+    tbody.id = 'pt-tbody';
+    table.appendChild(tbody);
+    page.appendChild(table);
 
-    // 创建表头
-    const $headerRow = $('<tr>');
-    $headerRow.append($('<th>').text('附魔类型'));
-    $headerRow.append($('<th>').text('中文全名'));
-    $headerRow.append($('<th>').text('属性下限'));
-    $headerRow.append($('<th>').text('属性上限'));
-    $headerRow.append($('<th>').text('衰减阈值'));
-    $headerRow.append($('<th>').text('步进1'));
-    $headerRow.append($('<th>').text('步进2'));
-    $headerRow.append($('<th>').text('基础耗潜'));
-    $headerRow.append($('<th>').text('双倍潜力'));
-    $headerRow.append($('<th>').text('双倍退潜值'));
-    $headerRow.append($('<th>').text('基础耗材'));
-    $headerRow.append($('<th>').text('素材类型'));
-    $thead.append($headerRow);
+    // 页脚
+    page.appendChild(createElement('footer', 'pt-footer', '托拉姆物语附魔模拟器 · by 晴风烟云'));
 
-    // 组装表格
-    $table.append($thead);
-    $table.append($tbody);
+    document.body.appendChild(page);
 
-    // 将表格添加到页面
-    $('body').append($table);
-
-    // 添加CSS样式用于区分不同附魔类型的背景色
-    $('<style>').prop('type', 'text/css').html(`
-        .light-background {
-            background-color: #f8f9fa;
-        }
-        .dark-background {
-            background-color: #e9ecef;
-        }
-        #properties-table {
-            border-collapse: collapse;
-            width: 100%;
-        }
-        .level-container {
-            margin-bottom: 20px;
-        }
-        .level-label {
-            margin-right: 10px;
-        }
-        .level-input {
-            padding: 5px;
-        }
-    `).appendTo('head');
-
-    // 初始填充表格
+    // 首次渲染
+    updateSubtitle();
     updateTable();
 
-    // 监听输入框变化事件（包括上下键和直接输入）
-    $levelInput.on('input change', function () {
-        const newLevel = parseInt($levelInput.val());
+    // 等级变化时重新渲染
+    levelInput.addEventListener('input', () => {
+        const newLevel = parseInt(levelInput.value, 10);
         if (!isNaN(newLevel) && newLevel >= 200) {
             playerLevel = newLevel;
+            updateSubtitle();
             updateTable();
         }
     });
+}
 
-    // 上下键步进
-    $levelInput.on('keydown', function (e) {
-        // 阻止默认行为，防止浏览器处理上下键
-        if (e.which === 38 || e.which === 40) { // 上键或下键
-            e.preventDefault();
-
-            const currentVal = parseInt($levelInput.val()) || playerLevel;
-            let newVal = currentVal;
-
-            if (e.which === 38) { // 上键
-                newVal = currentVal + 10;
-            } else if (e.which === 40) { // 下键
-                newVal = currentVal - 10;
-            }
-
-            // 确保值大于200
-            if (newVal >= 200) {
-                $levelInput.val(newVal);
-                playerLevel = newVal;
-                updateTable();
-            }
-        }
-    });
-});
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
