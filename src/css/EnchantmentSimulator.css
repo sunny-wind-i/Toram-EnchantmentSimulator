@@ -3334,6 +3334,21 @@ body {
     --es-shadow-lg: 0 14px 36px rgba(46, 52, 64, .18);
     --es-ring: 0 0 0 3px rgba(129, 161, 193, .32);
 
+    /* 表格网格 / 斑马纹 / 各种状态底色（全部走变量，换配色只需改变量） */
+    --es-grid: #e6ecf4;
+    --es-grid-strong: #d3ddea;
+    --es-th-bg: #eef3f9;
+    --es-zebra: #fafbfd;
+    --es-ignored-bg: #f4f6f8;
+    --es-ignored-text: #8a93a3;
+    --es-invalid-bg: #fbf4f4;
+    --es-repeat-bg: #f2f7fc;
+    --es-repeat-hover: #e9f1f9;
+    --es-repeat-row-bg: #f7fbff;
+    --es-control-hover: #e1e8f2;
+    --es-success-soft: #eef4ef;
+    --es-danger-soft-hover: #f7eaea;
+
     /* 字体 */
     --es-font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
     --es-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
@@ -3341,8 +3356,8 @@ body {
 
 /* ---------- 2. 页面底色（body 只能全局，保持极淡以免影响 wiki 其它区域） ---------- */
 body {
-    background-color: #f1f4f8;
-    color: #2e3440;
+    background-color: var(--es-bg);
+    color: var(--es-text);
 }
 
 /* ---------- 3. 应用容器 ---------- */
@@ -3509,7 +3524,7 @@ body {
 .EnchantmentSimulatorDiv .icon-btn.danger:hover,
 .EnchantmentSimulatorDiv .delete-btn:hover {
     color: var(--es-danger-hover);
-    background-color: #f7eaea;
+    background-color: var(--es-danger-soft-hover);
     border-color: var(--es-danger-border);
     box-shadow: none;
     transform: none;
@@ -3549,13 +3564,14 @@ body {
     border-spacing: 0;
 }
 .EnchantmentSimulatorDiv .enchant-table th {
-    background-color: var(--es-surface-2);
-    color: var(--es-text-2);
+    background-color: var(--es-th-bg);
+    color: var(--es-text);
     font-size: 13px;
     font-weight: 600;
-    padding: 10px 8px;
+    letter-spacing: .01em;
+    padding: 11px 10px;
     border: none;
-    border-bottom: 1px solid var(--es-border);
+    border-bottom: 1px solid var(--es-grid-strong);
     position: sticky;
     top: 0;
     z-index: 2;
@@ -3563,10 +3579,10 @@ body {
 .EnchantmentSimulatorDiv .enchant-table td {
     background-color: transparent;
     color: var(--es-text);
-    padding: 7px 8px;
+    padding: 9px 10px;
     border: none;
-    border-bottom: 1px solid #eef1f6;
-    border-right: 1px solid #f2f5f9;
+    border-bottom: 1px solid var(--es-grid);
+    border-right: 1px solid var(--es-grid);
     font-size: 14px;
     transition: background-color .12s ease;
 }
@@ -3575,6 +3591,14 @@ body {
 }
 .EnchantmentSimulatorDiv .enchant-table tbody tr:last-child td {
     border-bottom: none;
+}
+
+/* 斑马纹（隔行浅底，方便横向看行）+ 整行 hover；状态行（忽略/无效/重复组）的规则在后面会覆盖这里 */
+.EnchantmentSimulatorDiv .enchant-table tbody tr:nth-child(even) td {
+    background-color: var(--es-zebra);
+}
+.EnchantmentSimulatorDiv .enchant-table tbody tr:hover > td {
+    background-color: var(--es-hover);
 }
 .EnchantmentSimulatorDiv .enchant-table td:hover {
     background-color: var(--es-hover);
@@ -3587,11 +3611,11 @@ body {
 
 /* 行状态：忽略 / 无效 */
 .EnchantmentSimulatorDiv .enchant-table tr.ignored td {
-    background-color: #f4f5f7;
+    background-color: var(--es-ignored-bg);
     color: var(--es-text-3);
 }
 .EnchantmentSimulatorDiv .enchant-table tr.invalid td {
-    background-color: #fbf4f4;
+    background-color: var(--es-invalid-bg);
     color: var(--es-danger);
 }
 
@@ -3602,43 +3626,43 @@ body {
     font-weight: 600;
 }
 .EnchantmentSimulatorDiv .repeat-control-row:hover td {
-    background-color: #e1e8f2;
+    background-color: var(--es-control-hover);
 }
 .EnchantmentSimulatorDiv .repeat-control-row.invalid td {
-    background-color: #f7eeee;
+    background-color: var(--es-invalid-bg);
     color: var(--es-danger);
 }
 .EnchantmentSimulatorDiv .repeat-control-row.invalid:hover td {
-    background-color: #f2e4e4;
+    background-color: var(--es-invalid-bg);
 }
 .EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps td,
 .EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps.collapsed td {
-    background-color: #f0f2f5;
+    background-color: var(--es-ignored-bg);
     color: var(--es-text-3);
 }
 .EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps:hover td,
 .EnchantmentSimulatorDiv .repeat-control-row.has-ignored-steps.collapsed:hover td {
-    background-color: #e8ebf0;
+    background-color: var(--es-control-hover);
 }
 .EnchantmentSimulatorDiv .repeated-steps td,
 .EnchantmentSimulatorDiv .repeated-steps:hover td {
-    background-color: #f3f7fc;
+    background-color: var(--es-repeat-bg);
 }
 .EnchantmentSimulatorDiv .repeated-steps:hover td {
-    background-color: #eaf1f9;
+    background-color: var(--es-repeat-hover);
 }
 .EnchantmentSimulatorDiv .repeated-steps.has-ignored-steps.collapsed td,
 .EnchantmentSimulatorDiv .repeated-steps.has-ignored-steps.collapsed:hover td {
-    background-color: #f4f5f7;
+    background-color: var(--es-ignored-bg);
     color: var(--es-text-3);
 }
 .EnchantmentSimulatorDiv .repeated-steps.invalid td,
 .EnchantmentSimulatorDiv .repeated-steps.invalid:hover td {
-    background-color: #fbf4f4;
+    background-color: var(--es-invalid-bg);
     color: var(--es-danger);
 }
 .EnchantmentSimulatorDiv .enchant-table tr.repeated-step td {
-    background-color: #f7fafd;
+    background-color: var(--es-repeat-row-bg);
 }
 .EnchantmentSimulatorDiv .enchant-table tr.repeated-step td:first-child {
     border-left: 2px dashed var(--es-primary-border);
@@ -3653,12 +3677,12 @@ body {
     border-bottom: 2px dashed var(--es-primary-border);
 }
 .EnchantmentSimulatorDiv .enchant-table tr.repeated-step.invalid td {
-    background-color: #fbf6f6;
-    border-color: #e2bcbe;
+    background-color: var(--es-invalid-bg);
+    border-color: var(--es-danger-border);
 }
 .EnchantmentSimulatorDiv .enchant-table tr.repeated-step.ignored td {
-    background-color: #f6f7f9;
-    border-color: #d8dde5;
+    background-color: var(--es-ignored-bg);
+    border-color: var(--es-border-strong);
     color: var(--es-text-3);
 }
 .EnchantmentSimulatorDiv .repeat-step-order {
@@ -3970,7 +3994,7 @@ body {
 }
 .EnchantmentSimulatorDiv .compact-property-label .prop-double-pot {
     color: var(--es-success);
-    background-color: #eef4ef;
+    background-color: var(--es-success-soft);
 }
 .EnchantmentSimulatorDiv .compact-property-item input[type="checkbox"] {
     accent-color: var(--es-primary);
@@ -4101,7 +4125,7 @@ body {
 }
 .EnchantmentSimulatorDiv #editPropertyModal .delete-btn:hover {
     color: var(--es-danger-hover);
-    background-color: #f7eaea;
+    background-color: var(--es-danger-soft-hover);
 }
 
 /* ---------- 14. 编辑重复步骤弹窗（id 级覆盖） ---------- */
@@ -4112,7 +4136,7 @@ body {
     border-bottom: 1px solid var(--es-border);
 }
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .property-item {
-    border-bottom: 1px solid #eff2f6;
+    border-bottom: 1px solid var(--es-grid);
 }
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .property-name {
     color: var(--es-text-2);
@@ -4211,7 +4235,7 @@ body {
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn:last-child:hover,
 .EnchantmentSimulatorDiv #editRepeatedStepsModal .modal-action-btn.delete-btn:hover {
     color: var(--es-danger-hover);
-    background-color: #f7eaea;
+    background-color: var(--es-danger-soft-hover);
     border-color: var(--es-danger-border);
     box-shadow: none;
     transform: none;
@@ -4287,7 +4311,7 @@ body {
 }
 .EnchantmentSimulatorDiv .import-preview-step {
     color: var(--es-text-2);
-    border-bottom: 1px solid #eff2f6;
+    border-bottom: 1px solid var(--es-grid);
     font-family: var(--es-font-mono);
 }
 .EnchantmentSimulatorDiv .import-preview-item .import-name-hint,
@@ -4365,7 +4389,7 @@ body {
 .EnchantmentSimulatorDiv .modal-content::-webkit-scrollbar-thumb,
 .EnchantmentSimulatorDiv .import-preview-steps::-webkit-scrollbar-thumb,
 .EnchantmentSimulatorDiv .table-container::-webkit-scrollbar-thumb {
-    background-color: #cfd8e4;
+    background-color: var(--es-border-strong);
     border-radius: 999px;
 }
 .EnchantmentSimulatorDiv .property-compact-list::-webkit-scrollbar-thumb:hover,
