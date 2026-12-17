@@ -83,8 +83,7 @@ export function createExportModal({ panel }) {
     head.appendChild(closeBtn);
 
     const body = make('div', 'calc-import-body');
-    body.appendChild(make('p', 'calc-hint',
-        '与模拟器的「导出」一致：① 复制代码（本模拟器格式，可粘回模拟器继续改）② 下载布偶的魔法书格式（.txt）。'));
+    // ⚠ 这里原来有一段「与模拟器的『导出』一致：① … ② …」的说明，用户 2026-12-17 说不需要（直接去掉）
 
     // ① 模拟器导出代码
     const card1 = make('div', 'calc-export-card');
@@ -171,13 +170,13 @@ export function createExportModal({ panel }) {
         } else {
             elemRow.classList.add('is-hidden');
         }
-        // 页脚写这套方案的摘要（原来那句「导出的就是上面这套方案」太绕，用户 2026-12-17 提过）
+        // 页脚写这套方案的摘要（用户 2026-12-17 定的格式：导出方案：32 步 ｜ 单条成功率 48% ｜ 武器 ｜ 初始潜力 132）
         const bits = [];
         if (Number.isFinite(info.steps)) bits.push(`${info.steps} 步`);
         if (Number.isFinite(info.rate)) bits.push(`单条成功率 ${Math.round(info.rate)}%`);
         if (info.equipmentLabel) bits.push(info.equipmentLabel);
         if (Number.isFinite(info.P0)) bits.push(`初始潜力 ${info.P0}`);
-        footText.textContent = bits.length ? `将导出这套方案：${bits.join(' ｜ ')}` : '';
+        footText.textContent = bits.length ? `导出方案：${bits.join(' ｜ ')}` : '';
         setHint('');
         fallback.classList.add('is-hidden');
         fallback.value = '';

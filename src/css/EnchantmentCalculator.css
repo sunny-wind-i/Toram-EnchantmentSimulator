@@ -763,9 +763,14 @@ body:has(> .EnchantmentCalculatorDiv) {
 }
 
 .EnchantmentCalculatorDiv .calc-picker-picked {
+    flex: 1 1 auto;
+    min-width: 0;
     font-size: 13px;
     font-weight: 600;
     color: #2f5b83;
+    /* ⚠ 这段说明可能很长（导出摘要 / 已选 N 条…）：**允许换行**（手机上折成两行也要读全），
+       但右边按钮不许被挤窄 —— 见 `.calc-picker-done { white-space: nowrap; flex: 0 0 auto }` */
+    overflow-wrap: anywhere;
 }
 
 .EnchantmentCalculatorDiv .calc-picker-done {
@@ -780,6 +785,10 @@ body:has(> .EnchantmentCalculatorDiv) {
     border-radius: var(--es-radius);
     cursor: pointer;
     transition: background-color .15s ease;
+    /* ⚠ 手机上被左边的长文本挤到时，「关闭 / 完成 / 解析并填入」会一个字一行竖着排（用户 2026-12-17 反馈）——
+       强制不换行 + 不许被压缩 */
+    white-space: nowrap;
+    flex: 0 0 auto;
 }
 
 .EnchantmentCalculatorDiv .calc-picker-done:hover {
