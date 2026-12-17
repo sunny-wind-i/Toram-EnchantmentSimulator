@@ -90,14 +90,19 @@ export function showEditPropertyModal() {
 
     // 设置滑块的值和范围（滑块内部用内部值，只把标签显示成实际值）
     const valueSlider = document.getElementById('propertyValueSlider');
-    valueSlider.value = currentPropertyValue;
 
     // 根据属性类型设置最大值和最小值（使用calAttrMaxLimit和calAttrMinLimit函数）
     const minValue = calAttrMinLimit(property, state.enchantRecord.playerLevel);
     const maxValue = calAttrMaxLimit(property, state.enchantRecord.playerLevel);
 
+    // ⚠ **必须先设 min/max 再设 value**（用户 2026-12-17 报「双击改值，下方滑块位置有时不对」）：
+    //   `<input type=range>` 赋值时会按**当时**的 min/max 夹一次 —— 如果先写 value：
+    //     · 第一次打开时 min/max 还是 HTML 默认的 0~100 ⇒ 负值被夹成 0；
+    //     · 换一个属性时 min/max 还是**上一个属性**的范围 ⇒ 超出旧范围的值被夹成旧端点；
+    //   之后再改 min/max 也不会把被夹掉的值找回来，滑块就停在错的位置上。
     valueSlider.min = minValue;
     valueSlider.max = maxValue;
+    valueSlider.value = currentPropertyValue;
 
     // 设置滑块标签（显示实际值）
     document.getElementById('minSliderValue').textContent = attrNumToActualNum(property, minValue);
