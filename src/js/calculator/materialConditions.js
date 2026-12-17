@@ -12,6 +12,8 @@
    ⚠ 2026-12-17（用户）：**「基础装备潜力」「词条上限」也搬进这个弹窗**（调整得少，不该占「初始条件」的版面）。
      它们是**装备参数不是素材条件** ⇒ 不进 `materialDefaults/normalizeMaterial/materialSummary`，
      也不走 fill()/read()；main.js 照旧按 id（`calcBasePotential` / `calcMaxAttrs`）读写与存盘。
+   ⚠ 2026-12-17（用户）：**改成即时生效** —— 改一个框就立刻套用并存盘，不用按「完成」
+     （「完成」现在只是关窗）；越界值照旧夹回合法范围（读的时候夹，失焦/关窗时还会写回输入框）。
    ========================================================================== */
 import GameDefaults from '../modules/GameDefaults.js';
 import { make, clear, on, readInt } from './dom.js';
@@ -95,7 +97,7 @@ export function materialSummary(m) {
  * @param {Object} p
  * @param {HTMLElement} p.panel      弹窗容器（`.calc-modal is-hidden`）
  * @param {() => Object} p.getValues 取当前值（打开时填表用）
- * @param {(values:Object) => void} p.onApply 点「完成」时回调（已经夹过范围）
+ * @param {(values:Object) => void} p.onApply 每次修改就回调（已夹过范围；即时生效，见文件头说明）
  */
 export function createMaterialModal({ panel, getValues, onApply }) {
     if (!panel) return null;
@@ -156,7 +158,10 @@ export function createMaterialModal({ panel, getValues, onApply }) {
     body.appendChild(hint);
 
     const foot = make('div', 'calc-picker-foot');
-    foot.appendChild(make('span', 'calc-picker-picked', '点「完成」后保存到本机浏览器'));
+    // ⚠ 即时生效（用户 2026-12-17）：改一个框就立刻套用并存盘，**不用按「完成」**（有人填完就直接关窗）。
+    //   所以底栏这句不再是"点完成才保存"，按钮也只是「完成 = 关窗」。限制照旧：越界值读的时候夹回去、
+    //   失焦（change）时还会把夹好的值写回输入框。
+    foot.appendChild(make('span', 'calc-picker-picked', '修改即时生效，保存在本机浏览器'));
     const applyBtn = make('button', 'calc-picker-done', '完成');
     applyBtn.type = 'button';
     foot.appendChild(applyBtn);
@@ -172,6 +177,23 @@ export function createMaterialModal({ panel, getValues, onApply }) {
     let opened = false;
     let prevOverflow = null;
 
+    /** 装备参数那两格（不是素材条件，值由 main.js 按 id 读）—— 这里只管把越界值夹回来 */
+    const EQUIP_FIELDS = [
+        ['calcBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, BASE_POTENTIAL_MAX],
+        ['calcMaxAttrs', MAX_ATTRS_MAX, 1, MAX_ATTRS_MAX],
+    ];
+
+    /**
+     * 读一个输入框：读不到合法数字就用默认值，越界的夹进 [min, max]
+     * @param {boolean} writeBack true = 顺手把夹好的值写回输入框（失焦/关窗时用；
+     *        打字过程中不写回 —— 否则敲 "4" 想敲 "40" 时会被打断）
+     */
+    const readField = (input, fallback, min, max, writeBack) => {
+        const n = readInt(input, fallback, min, max);
+        if (writeBack && input && String(input.value) !== String(n)) input.value = String(n);
+        return n;
+    };
+
     /** 把当前值填进输入框 */
     function fill() {
         const v = normalizeMaterial(getValues ? getValues() : null);
@@ -181,20 +203,42 @@ export function createMaterialModal({ panel, getValues, onApply }) {
         for (const [key] of UNDERSTANDING_FIELDS) {
             inputs[`calcMatUnd_${key}`].value = String(v.understandingSkills[key]);
         }
+        writeBackEquip();
+    }
+
+    /** 装备参数两格夹回合法范围并写回（它们的值是 main.js 直接按 id 读的，不在这里改） */
+    function writeBackEquip() {
+        for (const [id, fallback, min, max] of EQUIP_FIELDS) {
+            readField(inputs[id], fallback, min, max, true);
+        }
     }
 
     /** 把输入框读成一份素材条件（夹过范围） */
-    function read() {
+    function read(writeBack) {
         const und = {};
         for (const [key] of UNDERSTANDING_FIELDS) {
-            und[key] = readInt(inputs[`calcMatUnd_${key}`], GameDefaults.UNDERSTANDING_SKILL_LEVEL, 0, UNDERSTANDING_MAX);
+            und[key] = readField(inputs[`calcMatUnd_${key}`], GameDefaults.UNDERSTANDING_SKILL_LEVEL, 0, UNDERSTANDING_MAX, writeBack);
         }
         return normalizeMaterial({
-            anvilLevel: readInt(inputs.calcMatAnvil, GameDefaults.ANVIL_LEVEL, 0, ANVIL_MAX),
-            smithingLevel: readInt(inputs.calcMatSmith, GameDefaults.SMITHING_LEVEL, 0, SMITHING_MAX),
-            masterEnhancement2Level: readInt(inputs.calcMatMaster2, GameDefaults.MASTER_ENHANCEMENT_2_LEVEL, 0, MASTER2_MAX),
+            anvilLevel: readField(inputs.calcMatAnvil, GameDefaults.ANVIL_LEVEL, 0, ANVIL_MAX, writeBack),
+            smithingLevel: readField(inputs.calcMatSmith, GameDefaults.SMITHING_LEVEL, 0, SMITHING_MAX, writeBack),
+            masterEnhancement2Level: readField(inputs.calcMatMaster2, GameDefaults.MASTER_ENHANCEMENT_2_LEVEL, 0, MASTER2_MAX, writeBack),
             understandingSkills: und,
         });
+    }
+
+    /**
+     * 套用当前输入（即时生效）
+     * @param {boolean} writeBack 见 readField（change 事件 / 关窗时为 true）
+     */
+    function applyNow(writeBack) {
+        const v = read(writeBack);
+        if (writeBack) writeBackEquip();
+        if (onApply) onApply(v);
+        if (writeBack) {
+            hint.textContent = '已保存';
+            hint.className = 'calc-import-hint is-ok';
+        }
     }
 
     function open() {
@@ -209,6 +253,8 @@ export function createMaterialModal({ panel, getValues, onApply }) {
     }
     function close() {
         if (!opened) return;
+        // 关窗时把还没失焦的输入一并夹好并套用（万一有人改完直接点 × / 点遮罩 / 按 Esc）
+        applyNow(true);
         opened = false;
         panel.classList.add('is-hidden');
         if (prevOverflow !== null) {
@@ -216,17 +262,19 @@ export function createMaterialModal({ panel, getValues, onApply }) {
             prevOverflow = null;
         }
     }
-    const doApply = () => {
-        const v = read();
-        if (onApply) onApply(v);
-        hint.textContent = '已保存';
-        hint.className = 'calc-import-hint is-ok';
-        close();
-    };
+
+    // 即时生效：input（打字）→ 立刻套用但不改用户正在编辑的文字；
+    //           change（失焦 / 回车）→ 再夹一遍并把越界值写回框里。
+    // ⚠ 别只挂 change：有人填完不点别处就直接关窗，change 可能还没触发。
+    for (const id of Object.keys(inputs)) {
+        on(inputs[id], 'input', () => applyNow(false));
+        on(inputs[id], 'change', () => applyNow(true));
+    }
 
     on(closeBtn, 'click', close);
     on(backdrop, 'click', close);
-    on(applyBtn, 'click', doApply);
+    // 「完成」现在只是关窗（值早已生效）
+    on(applyBtn, 'click', close);
     document.addEventListener('keydown', (e) => {
         if (opened && e.key === 'Escape') { e.stopPropagation(); close(); }
     });
