@@ -125,11 +125,36 @@ export function createImportModal({ panel, onApply }) {
     body.appendChild(make('p', 'calc-hint',
         '支持三种格式（与模拟器的「导入」一致）：附魔公式文本 · 模拟器导出代码 · 布偶的魔法书 JSON。' +
         '解析后会把装备类型、等级、初始与基础潜力、素材条件（角色设定）和各属性的正负值填进计算器。'));
+
+    // ── 文本框 + 拖拽区（与模拟器一样：粘贴 / 拖文件 / 浏览文件 三种导入方式） ──
+    const dropZone = make('div', 'calc-import-drop');
     const textarea = make('textarea', 'calc-input calc-import-text');
     textarea.rows = 10;
-    textarea.placeholder = '在这里粘贴…\n\n附魔公式文本例：\n装备类型｜武器\n初始潜力｜100\n\n1. 附 力量+10｜90pt\n2. 附 …';
+    textarea.placeholder = '在此粘贴文本，或把 .txt / .json 文件拖到此处\n\n附魔公式文本例：\n装备类型｜武器\n初始潜力｜100\n\n1. 附 力量+10｜90pt\n2. 附 …';
     textarea.setAttribute('aria-label', '附魔公式文本');
-    body.appendChild(textarea);
+    dropZone.appendChild(textarea);
+    const dropOverlay = make('div', 'calc-import-drop-overlay is-hidden');
+    dropOverlay.appendChild(make('span', 'calc-import-drop-icon', '📄'));
+    dropOverlay.appendChild(make('span', 'calc-import-drop-text', '释放文件以导入'));
+    dropZone.appendChild(dropOverlay);
+    body.appendChild(dropZone);
+
+    // 文件选择行：浏览文件 + 已选文件名
+    const fileRow = make('div', 'calc-import-file-row');
+    const browseBtn = make('button', 'calc-import-browse', '浏览文件');
+    browseBtn.type = 'button';
+    browseBtn.title = '从本机选择一个 .txt 或 .json 文件';
+    const fileInput = make('input', 'calc-import-file');
+    fileInput.type = 'file';
+    fileInput.accept = '.txt,.json';
+    fileInput.style.display = 'none';
+    fileInput.setAttribute('aria-label', '选择要导入的文件');
+    const fileName = make('span', 'calc-import-filename', '');
+    fileRow.appendChild(browseBtn);
+    fileRow.appendChild(fileInput);
+    fileRow.appendChild(fileName);
+    body.appendChild(fileRow);
+
     const hint = make('p', 'calc-import-hint');
     body.appendChild(hint);
 
@@ -162,6 +187,10 @@ export function createImportModal({ panel, onApply }) {
         prevOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         setHint('');
+        fileName.textContent = '';       // 每次打开都从干净状态开始（同模拟器：关窗时清掉已选文件）
+        fileInput.value = '';
+        dropZone.classList.remove('is-over');
+        dropOverlay.classList.add('is-hidden');
         setTimeout(() => { try { textarea.focus(); } catch (e) { /* 忽略 */ } }, 0);
     }
     function close() {
@@ -190,6 +219,45 @@ export function createImportModal({ panel, onApply }) {
     closeBtn.addEventListener('click', close);
     backdrop.addEventListener('click', close);
     applyBtn.addEventListener('click', doApply);
+
+    // ── 文件导入：浏览文件 + 拖拽（与模拟器 ui/importExport.js 的做法一致：
+    //    读出来的文本**填进文本框**，再由用户点「解析并填入」——顺便能看到文件里的原文）──
+    const readFile = (file) => {
+        if (!file) return;
+        fileName.textContent = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            textarea.value = String((e.target && e.target.result) || '');
+            setHint(`已读取文件「${file.name}」（${textarea.value.length} 字符）→ 点「解析并填入」导入`, 'ok');
+        };
+        reader.onerror = () => setHint(`读取文件失败：${file.name}`, 'bad');
+        reader.readAsText(file);
+        fileInput.value = '';        // 同一个文件再选一次也要能触发 change
+    };
+    browseBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => readFile(e.target.files && e.target.files[0]));
+
+    // 拖拽：整个正文区都算落点（拖到文本框上最自然），拖进来时把文本框覆盖一层「释放文件以导入」
+    body.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+        e.preventDefault();
+        dropZone.classList.add('is-over');
+        dropOverlay.classList.remove('is-hidden');
+    });
+    body.addEventListener('dragleave', (e) => {
+        // 在正文内部的子元素之间移动也会触发 dragleave → 只有真正离开正文才收起提示
+        if (e.relatedTarget && body.contains(e.relatedTarget)) return;
+        dropZone.classList.remove('is-over');
+        dropOverlay.classList.add('is-hidden');
+    });
+    body.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('is-over');
+        dropOverlay.classList.add('is-hidden');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) readFile(file);
+    });
+
     document.addEventListener('keydown', (e) => {
         if (opened && e.key === 'Escape') { e.stopPropagation(); close(); }
     });

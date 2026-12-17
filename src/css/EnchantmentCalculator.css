@@ -1297,6 +1297,27 @@ body:has(> .EnchantmentCalculatorDiv) {
     overflow-y: auto;
 }
 
+/* 文本框 + 拖拽区（粘贴 / 拖文件 / 浏览文件 三种方式，与模拟器的导入弹窗一致） */
+.EnchantmentCalculatorDiv .calc-import-drop {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    border: 1px dashed var(--es-border-strong);
+    border-radius: var(--es-radius);
+    background-color: var(--es-surface-2);
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-import-drop.is-over {
+    border-color: var(--es-primary);
+    background-color: var(--es-primary-soft);
+}
+
+.EnchantmentCalculatorDiv .calc-import-drop:focus-within {
+    border-color: var(--es-primary);
+    box-shadow: var(--es-ring);
+}
+
 .EnchantmentCalculatorDiv .calc-import-text {
     width: 100%;
     min-height: 200px;
@@ -1306,6 +1327,75 @@ body:has(> .EnchantmentCalculatorDiv) {
     resize: vertical;
     white-space: pre;
     overflow-x: auto;
+    /* 边框交给外面的拖拽区画（聚焦态也画在外层） */
+    border-color: transparent;
+    background-color: transparent;
+}
+
+.EnchantmentCalculatorDiv .calc-import-drop .calc-import-text:focus {
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.EnchantmentCalculatorDiv .calc-import-drop-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: var(--es-radius);
+    background-color: rgba(74, 122, 164, .14);
+    pointer-events: none;
+}
+
+.EnchantmentCalculatorDiv .calc-import-drop-icon {
+    font-size: 34px;
+    line-height: 1;
+}
+
+.EnchantmentCalculatorDiv .calc-import-drop-text {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--es-primary-text);
+}
+
+/* 文件选择行：浏览文件按钮 + 已选文件名 */
+.EnchantmentCalculatorDiv .calc-import-file-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-import-browse {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--es-primary-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-import-browse:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+}
+
+.EnchantmentCalculatorDiv .calc-import-filename {
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--es-text-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .EnchantmentCalculatorDiv .calc-import-hint {
@@ -1413,6 +1503,12 @@ body:has(> .EnchantmentCalculatorDiv) {
     .EnchantmentCalculatorDiv .calc-import-body {
         flex: 1 1 auto;
         min-height: 0;              /* 允许它在 flex 里收缩（否则内容会把 dialog 顶破） */
+    }
+
+    /* 文本框现在包在「拖拽区」里 → 两层都要能长高，否则中间还是空的 */
+    .EnchantmentCalculatorDiv .calc-import-drop {
+        flex: 1 1 auto;
+        min-height: 0;
     }
 
     .EnchantmentCalculatorDiv .calc-import-text {
