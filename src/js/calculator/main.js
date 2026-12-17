@@ -13,6 +13,7 @@ import {
 } from './attributes.js';
 import { createPicker } from './picker.js';
 import { createImportModal } from './importer.js';
+import { createExportModal } from './exporter.js';
 import { createMaterialModal, materialDefaults, normalizeMaterial, materialSummary } from './materialConditions.js';
 import { loadSettings, saveSettings } from './storage.js';
 import { propName, propLabel } from './format.js';
@@ -41,6 +42,7 @@ const state = {
     draft: null,            // 黑名单弹窗里正在编辑的草稿（点「完成」才写回组）
     blackNameInput: null,   // 弹窗里的「组名」输入框
     importModal: null,      // 「导入公式」弹窗
+    exportModal: null,      // 「导出为…」弹窗
     materialModal: null,    // 「素材条件」弹窗
     // 素材条件（铁砧 / 锻冶 / 6 项理解技能 / 大师级强化技术II）—— 「素材优先」策略要用，存在 localStorage 里
     material: materialDefaults(),
@@ -897,7 +899,12 @@ async function run() {
         setStatus(progressText(done, total, phase), false);
     };
 
-    const ctx = { cond: input.cond, p0Max: P0_MAX };
+    const ctx = {
+        cond: input.cond,
+        p0Max: P0_MAX,
+        // 方案卡片上的「导出为…」→ 打开导出弹窗（和模拟器的导出一样：代码 / 布偶格式）
+        onExport: (info) => { if (state.exportModal) state.exportModal.open(info); },
+    };
 
     try {
         if (state.mode === 'scene1') {
@@ -999,6 +1006,9 @@ export function initializeCalculator() {
     on(el('calcImportBtn'), 'click', () => {
         if (state.importModal) state.importModal.open();
     });
+
+    // 导出弹窗（方案卡片上的「导出为…」用它）
+    state.exportModal = createExportModal({ panel: el('calcExportModal') });
 
     // 素材条件：弹窗里填（铁砧 / 锻冶 / 6 项理解技能 / 大师级强化技术II），点「完成」才落盘
     state.materialModal = createMaterialModal({

@@ -6,12 +6,16 @@
 
 import { state } from '../app/state.js';
 import { parseImportText, getImportDefaultConfig } from '../modules/EnchantImportParser.js';
+import {
+    buildCyteriaExport as buildCyteriaExportModule,
+    checkElementAwakeningInSteps as moduleCheckElementAwakeningInSteps,
+} from '../modules/EnchantExportFormatter.js';
 import EquipmentType from '../modules/EquipmentType.js';
 import EnchantRecord from '../modules/EnchantRecord.js';
 import GameDefaults from '../modules/GameDefaults.js';
 import { attrNumToActualNum } from '../modules/PotentialCalculator.js';
 import EnchantType from '../modules/EnchantType.js';
-import { areStepsEqual, groupRepeatedSteps, updateDisplay, updateTableHeader } from './table.js';
+import { areStepsEqual, updateDisplay, updateTableHeader } from './table.js';
 import { showMessage, copyTextToClipboard } from './dom.js';
 import { saveEnchantmentListToStorage, saveLastSelectedIndexToStorage, updateEnchantmentSelector } from './enchantmentList.js';
 import { updateSelectedPropertiesFromImport } from './propertySelection.js';
@@ -972,61 +976,12 @@ function showExportCodeManually(exportedData) {
 
 /**
  * 检查附魔步骤中是否包含属性觉醒
+ * ⚠ 2026-12-17 解耦：实现搬到 `modules/EnchantExportFormatter.js`（附魔计算器的「导出为…」也要用），
+ *   这里只是薄壳 —— 传当前 record 进去，返回结构不变。
  * @returns {Object|null} 返回 { hasOriginal: boolean, hasOther: boolean } 或 null（如果没有属性觉醒）
  */
 function checkElementAwakeningInSteps() {
-    let hasOriginal = false;
-    let hasOther = false;
-
-    state.enchantRecord.enchantmentSteps.forEach(step => {
-        // 只跳过忽略步骤，无效步骤也需要检查（因为无效步骤仍然有属性觉醒词条）
-        if (step.isIgnored) return;
-        step.enchantments.forEach(enchant => {
-            if (enchant.value === 0) return;
-            if (enchant.property.id === 'OriginalElement') {
-                hasOriginal = true;
-            } else if (enchant.property.id === 'OtherElement') {
-                hasOther = true;
-            }
-        });
-    });
-
-    if (!hasOriginal && !hasOther) return null;
-    return { hasOriginal, hasOther };
-}
-
-/**
- * 将单个附魔步骤转换为布偶格式的 stats 数组
- * @param {Object} step - 附魔步骤
- * @returns {Array} 布偶格式的 stats 数组
- */
-function convertStepToCyteriaStats(step) {
-    const stats = [];
-
-    step.enchantments.forEach(enchant => {
-        if (enchant.value === 0) return;
-
-        const property = enchant.property;
-        const mapping = property.cyteriaMapping;
-
-        if (mapping) {
-            // 普通属性，有cyteriaMapping
-            stats.push({
-                type: mapping.type,
-                value: enchant.value,
-                base: mapping.base
-            });
-        } else if (property.id === 'OriginalElement' || property.id === 'OtherElement') {
-            // 属性觉醒特殊处理：不管原属性还是非原属性，都使用用户选择的元素base
-            stats.push({
-                type: 0,
-                value: 1,
-                base: state._cyteriaExportElementBase
-            });
-        }
-    });
-
-    return stats;
+    return moduleCheckElementAwakeningInSteps(state.enchantRecord);
 }
 
 /**
@@ -1035,7 +990,7 @@ function convertStepToCyteriaStats(step) {
  */
 export function doExportCyteriaFormat(elementBase) {
     try {
-        // 存储用户选择的元素base，供 convertStepToCyteriaStats 使用
+        // 存储用户选择的元素base（预览/其它地方可能读它）
         state._cyteriaExportElementBase = elementBase;
 
         // 检查属性觉醒情况
@@ -1047,105 +1002,15 @@ export function doExportCyteriaFormat(elementBase) {
             return;
         }
 
-        // 构建布偶的魔法书格式JSON
-        const cyteriaData = {
-            name: state.enchantRecord.getName(),
-            equipment: {
-                basePotential: state.enchantRecord.baseEquipmentPotential,
-                originalPotential: state.enchantRecord.equipmentPotential,
-                fieldType: state.enchantRecord.equipmentType === EquipmentType.EQUIPMENT_TYPE_ARMOR ? 1 : 0,
-                isOriginalElement: false, // 默认false
-                steps: []
-            }
-        };
-
-        // 设置 isOriginalElement：
-        // - 如果没有属性觉醒词条 → false（装备默认视为非原属性）
-        // - 如果有原属性词条 → true
-        // - 如果有非原属性词条 → false
-        if (elementAwakening) {
-            cyteriaData.equipment.isOriginalElement = elementAwakening.hasOriginal;
-        }
-
-        // 先对步骤进行分组，将连续的重复步骤合并
-        const groupedSteps = groupRepeatedSteps(state.enchantRecord.enchantmentSteps);
-
-        groupedSteps.forEach(group => {
-            if (group.isRepeated) {
-                // 重复步骤组
-                const firstStep = group.steps[0];
-
-                // 检查是否只有一条属性变化（布偶的重复步骤只支持单属性）
-                const nonZeroEnchantments = firstStep.enchantments.filter(e => e.value !== 0);
-
-                if (nonZeroEnchantments.length === 1) {
-                    // 只有一条属性变化，可以合并为布偶的重复步骤（type: 1）
-                    const enchant = nonZeroEnchantments[0];
-                    const property = enchant.property;
-                    const mapping = property.cyteriaMapping;
-
-                    // 属性觉醒不支持重复步骤
-                    if (mapping) {
-                        // 计算总变化量
-                        const totalValue = enchant.value * group.count;
-                        // 步长就是每次的变化值
-                        const stepSize = Math.abs(enchant.value);
-
-                        const cyteriaStep = {
-                            type: 1,
-                            hidden: false,
-                            step: stepSize,
-                            stats: [{
-                                type: mapping.type,
-                                value: totalValue,
-                                base: mapping.base
-                            }]
-                        };
-
-                        cyteriaData.equipment.steps.push(cyteriaStep);
-                        return; // 跳过后续的普通步骤处理
-                    }
-                }
-
-                // 多条属性变化或属性觉醒，不能合并为重复步骤，按普通步骤分开导出
-                group.steps.forEach(step => {
-                    if (step.enchantments.every(e => e.value === 0)) return;
-
-                    const stats = convertStepToCyteriaStats(step);
-                    if (stats.length > 0) {
-                        cyteriaData.equipment.steps.push({
-                            type: 0,
-                            hidden: step.isIgnored, // 忽略步骤设置 hidden: true
-                            step: 1,
-                            stats: stats
-                        });
-                    }
-                });
-            } else {
-                // 普通步骤（非重复步骤）
-                group.steps.forEach(step => {
-                    if (step.enchantments.every(e => e.value === 0)) return;
-
-                    const stats = convertStepToCyteriaStats(step);
-                    if (stats.length > 0) {
-                        cyteriaData.equipment.steps.push({
-                            type: 0,
-                            hidden: step.isIgnored, // 忽略步骤设置 hidden: true
-                            step: 1,
-                            stats: stats
-                        });
-                    }
-                });
-            }
-        });
-
-        const jsonStr = JSON.stringify(cyteriaData, null, 2);
+        // ⚠ 2026-12-17 解耦：布偶格式 JSON 的构建搬到 `modules/EnchantExportFormatter.js`
+        //   （计算器的「导出为…」用同一份实现）—— 这里只管下载那套 DOM 动作。
+        const { json: jsonStr, fileName } = buildCyteriaExportModule(state.enchantRecord, elementBase);
         const blob = new Blob([jsonStr], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
 
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${state.enchantRecord.getName()}_布偶格式.txt`;
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

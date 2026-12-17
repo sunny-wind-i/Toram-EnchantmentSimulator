@@ -1258,8 +1258,12 @@ body:has(> .EnchantmentCalculatorDiv) {
     background-color: var(--es-surface-2);
     border: 1px solid var(--es-border);
     border-radius: var(--es-radius);
-    white-space: pre;
-    overflow-x: auto;
+    /* ⚠ 2026-12-17 用户要求：**长行直接换行**（原来 `pre` + 横向滚动，手机上看一长行得左右拖）。
+       一行步骤里属性多的时候（比如 8 条属性）会自动折到下一行，手机上更省事。 */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    overflow-x: visible;
     tab-size: 2;
 }
 
@@ -1682,6 +1686,89 @@ body:has(> .EnchantmentCalculatorDiv) {
     font-size: 12.5px;
     color: var(--es-text-2);
     font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------- 导出为…弹窗 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-export-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+}
+
+.EnchantmentCalculatorDiv .calc-export-icon {
+    flex: 0 0 auto;
+    font-size: 22px;
+    line-height: 1;
+}
+
+.EnchantmentCalculatorDiv .calc-export-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.EnchantmentCalculatorDiv .calc-export-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--es-text);
+}
+
+.EnchantmentCalculatorDiv .calc-export-desc {
+    font-size: 12px;
+    color: var(--es-text-3);
+    line-height: 1.45;
+}
+
+.EnchantmentCalculatorDiv .calc-export-act {
+    flex: 0 0 auto;
+}
+
+/* 属性觉醒的元素选择（只有方案里带属性觉醒时才出现） */
+.EnchantmentCalculatorDiv .calc-export-elements {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.EnchantmentCalculatorDiv .calc-export-elem-label {
+    font-size: 12.5px;
+    color: var(--es-text-2);
+}
+
+.EnchantmentCalculatorDiv .calc-export-elem {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--es-text-2);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-export-elem:hover {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+}
+
+.EnchantmentCalculatorDiv .calc-export-elem.is-on {
+    background-color: var(--es-primary);
+    border-color: var(--es-primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.EnchantmentCalculatorDiv .calc-export-fallback {
+    min-height: 120px;
 }
 
 /* ---------------------------- 「角色设定」弹窗 ---------------------------- */

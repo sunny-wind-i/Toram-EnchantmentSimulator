@@ -99,13 +99,30 @@ function planCard({ res, negatives, rank, isBest, ctx }) {
         toggle.textContent = hidden ? '查看步骤' : '收起步骤';
     });
     actions.appendChild(toggle);
+    // 「复制公式」（用户 2026-12-17：按钮文案换成"复制公式"+ 复制图标，比"复制方案文本"直白）
     actions.appendChild(copyButton(buildFormulaText({
         equipmentLabel: ctx.cond.equipmentLabel,
         P0: ctx.cond.P0,
         basePotential: ctx.cond.basePotential,
         res,
         material: ctx.cond.material,
-    })));
+    }), '📋 复制公式'));
+    // 「导出为…」：和模拟器的「导出」一致 —— ① 复制模拟器导出代码 ② 下载布偶的魔法书格式
+    const exportBtn = make('button', 'calc-mini-btn', '导出为…');
+    exportBtn.type = 'button';
+    exportBtn.title = '导出为模拟器代码 / 布偶的魔法书格式';
+    exportBtn.addEventListener('click', () => {
+        if (!ctx || typeof ctx.onExport !== 'function') return;
+        ctx.onExport({
+            equipmentLabel: ctx.cond.equipmentLabel,
+            playerLevel: ctx.cond.playerLevel,
+            P0: ctx.cond.P0,
+            basePotential: ctx.cond.basePotential,
+            material: ctx.cond.material,
+            plan: res.plan,
+        });
+    });
+    actions.appendChild(exportBtn);
     card.appendChild(actions);
     card.appendChild(plan);
     return card;
