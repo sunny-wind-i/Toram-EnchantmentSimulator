@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>托拉姆附魔计算器</title>
+</head>
+
+<body>
+    <div class="EnchantmentCalculatorDiv">
+        <div class="calc-header">
+            <h1 class="calc-title">附魔计算器</h1>
+            <p class="calc-subtitle">输入正属性，自动求解负属性退潜方案，或反推 100% 稳附所需的最小初始潜力。</p>
+        </div>
+
+        <!-- ================= 输入区 ================= -->
+        <div class="calc-panel">
+            <div class="calc-mode-switch" role="tablist" aria-label="计算模式">
+                <button type="button" class="calc-mode-btn is-on" id="calcModeScene1" data-mode="scene1"
+                    role="tab" aria-selected="true">① 计算最优解</button>
+                <button type="button" class="calc-mode-btn" id="calcModeScene2" data-mode="scene2" role="tab"
+                    aria-selected="false">② 求最小初始潜力</button>
+            </div>
+            <p class="calc-mode-hint" id="calcModeHint"></p>
+
+            <!-- 导入公式（读现有公式 → 填装备条件 + 正负属性） -->
+            <div class="calc-modal is-hidden" id="calcImportModal"></div>
+            <!-- 素材条件（铁砧 / 锻冶 / 理解技能 / 大师级强化技术II）——「素材优先」策略要用 -->
+            <div class="calc-modal is-hidden" id="calcMatModal"></div>
+
+            <!-- 初始条件 -->
+            <div class="calc-block">
+                <div class="calc-block-head">
+                    <h2 class="calc-block-title">初始条件</h2>
+                    <div class="calc-head-actions">
+                        <button type="button" class="calc-clear-btn" id="calcMatBtn">角色设定</button>
+                        <button type="button" class="calc-add-btn" id="calcImportBtn">导入公式</button>
+                    </div>
+                </div>
+                <div class="calc-grid">
+                    <label class="calc-field">
+                        <span class="calc-field-label">装备类型</span>
+                        <select class="calc-input" id="calcEquipmentType"></select>
+                    </label>
+                    <label class="calc-field">
+                        <span class="calc-field-label">玩家等级</span>
+                        <input class="calc-input" type="number" id="calcPlayerLevel" value="310" min="200" max="310"
+                            step="1" inputmode="numeric">
+                    </label>
+                    <label class="calc-field">
+                        <span class="calc-field-label">基础装备潜力</span>
+                        <input class="calc-input" type="number" id="calcBasePotential" value="1" min="1" max="255"
+                            step="1" inputmode="numeric">
+                    </label>
+                    <label class="calc-field" id="calcP0Field">
+                        <span class="calc-field-label">装备初始潜力</span>
+                        <input class="calc-input" type="number" id="calcP0" value="100" min="1" max="255" step="1"
+                            inputmode="numeric">
+                    </label>
+                    <label class="calc-field">
+                        <span class="calc-field-label">词条上限</span>
+                        <input class="calc-input" type="number" id="calcMaxAttrs" value="8" min="1" max="8" step="1"
+                            inputmode="numeric">
+                    </label>
+                </div>
+            </div>
+
+            <!-- 优化策略（单选、必选；场景② 固定按「到 100% 即可」反推最小初始潜力，所以那里隐藏） -->
+            <div class="calc-block" id="calcOptimizeBlock">
+                <h2 class="calc-block-title">优化策略</h2>
+                <p class="calc-hint calc-hint-top">成功率达到 100% 后，继续按哪种目标优化方案。「素材优先」用到「初始条件」右上角的「角色设定」。</p>
+                <div class="calc-optimize" id="calcOptimize">
+                    <label class="calc-opt-item">
+                        <input type="radio" name="calcOptimize" id="calcOptimizeRate" value="rate" required checked>
+                        <span>成功率达到 100% 后仍优化成功率</span>
+                    </label>
+                    <label class="calc-opt-item">
+                        <input type="radio" name="calcOptimize" id="calcOptimizeMaterial" value="material" required>
+                        <span>成功率达到 100% 之后，改为优先优化总素材消耗量，次优化步骤数</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 退潜策略 -->
+            <div class="calc-block">
+                <h2 class="calc-block-title">退潜策略</h2>
+                <p class="calc-hint calc-hint-top">勾选的策略会排除对应属性：被排除的属性不会自动选为负属性，手动指定的不受影响。</p>
+                <div class="calc-strategies" id="calcStrategies"></div>
+            </div>
+
+            <!-- 自定义黑名单组（勾选的组生效；组保存在 localStorage，下次打开还在） -->
+            <div class="calc-block">
+                <div class="calc-block-head">
+                    <h2 class="calc-block-title">自定义黑名单组</h2>
+                    <button type="button" class="calc-add-btn" id="calcAddBlackGroup">＋ 新建黑名单组</button>
+                </div>
+                <p class="calc-hint calc-hint-top">勾选的组里那些属性不会被自动选作负属性；手动指定的负属性不受影响。组和勾选状态都保存在本机浏览器里。</p>
+                <div class="calc-modal is-hidden" id="calcBlackPicker"></div>
+                <div class="calc-black-groups" id="calcBlackGroups"></div>
+            </div>
+
+            <!-- 正属性 -->
+            <!-- 属性选择现在是**弹窗**（.calc-modal，fixed 全屏遮罩 + 居中对话框），
+                 点「＋ 添加正属性」打开，里面的勾选即时生效。 -->
+            <div class="calc-block">
+                <div class="calc-block-head">
+                    <h2 class="calc-block-title">正属性（目标属性）</h2>
+                    <div class="calc-head-actions">
+                        <button type="button" class="calc-clear-btn" id="calcClearPos">清空</button>
+                        <button type="button" class="calc-add-btn" id="calcAddPos">＋ 添加正属性</button>
+                    </div>
+                </div>
+                <div class="calc-modal is-hidden" id="calcPosPicker"></div>
+                <div class="calc-attr-list" id="calcPosList"></div>
+            </div>
+
+            <!-- 负属性 -->
+            <div class="calc-block">
+                <div class="calc-block-head">
+                    <h2 class="calc-block-title">负属性（可留空）</h2>
+                    <div class="calc-head-actions">
+                        <button type="button" class="calc-clear-btn" id="calcClearNeg">清空</button>
+                        <button type="button" class="calc-add-btn" id="calcAddNeg">＋ 添加负属性</button>
+                    </div>
+                </div>
+                <p class="calc-hint calc-hint-top">留空则全部自动选择；已指定的属性固定，其余槽位自动补足。</p>
+                <div class="calc-modal is-hidden" id="calcNegPicker"></div>
+                <div class="calc-attr-list" id="calcNegList"></div>
+            </div>
+
+            <!-- 操作 -->
+            <div class="calc-actions">
+                <button type="button" class="calc-run-btn" id="calcRun">开始计算</button>
+                <button type="button" class="calc-cancel-btn" id="calcCancel" disabled>取消</button>
+                <span class="calc-status" id="calcStatus" role="status" aria-live="polite"></span>
+            </div>
+            <div class="calc-progress" id="calcProgress"><span class="calc-progress-bar" id="calcProgressBar"></span></div>
+            <!-- 计算过程：把「正在算什么」逐条写出来（场景② 的二分探针、场景① 的候选精算） -->
+            <div class="calc-trace is-hidden" id="calcTrace" aria-live="polite"></div>
+        </div>
+
+        <!-- ================= 结果区 ================= -->
+        <div class="calc-panel is-hidden" id="calcResultPanel">
+            <h2 class="calc-block-title">计算结果</h2>
+            <div class="calc-result-body" id="calcResultBody"></div>
+        </div>
+    </div>
+</body>
+
+</html>

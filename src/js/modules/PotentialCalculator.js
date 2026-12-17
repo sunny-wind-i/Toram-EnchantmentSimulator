@@ -268,8 +268,11 @@ export const calculateMultiplier = function (allEnchantedProperties) {
     }
 
     // 计算倍率: 1 + 0.05 × 第1组同类项属性个数^2 + 0.05 × 第2组同类项属性个数^2 + ...
-    // 初始倍率为1（基础值）
-    let multiplier = 1;
+    // ⚠ 2026-12-17：改成**整数相加再除一次**：M = (20 + Σ n²) / 20 —— 与 `1 + Σ 0.05·n²` 数学上等价，
+    //   但浮点上**不再依赖分组的遍历顺序**（原来按"组第一次出现的顺序"累加，同一批属性换个顺序
+    //   末位可能差 1 ULP）。Σn² 是精确整数、(20+Σn²)/20 是正确舍入值 ⇒ 与求解器的
+    //   `solver/enchantModel.js` 的 `multiplier` 逐位一致（两处一起改，用户 2026-12-17 要求"改完全"）。
+    let sumOfSquares = 0;
     // 遍历所有enchantType分组
     for (const enchantType in enchantTypeGroups) {
         // 获取当前分组中的属性数量
@@ -277,10 +280,11 @@ export const calculateMultiplier = function (allEnchantedProperties) {
         // 只有当组内属性个数大于1时才计入倍率计算
         // 单个属性不产生倍率加成，只有相同类型的属性达到2个或以上才会产生倍率效果
         if (groupSize > 1) {
-            // 倍率计算公式：每组同类型属性贡献 0.05 * (属性个数)^2 的加成
-            multiplier += 0.05 * Math.pow(groupSize, 2);
+            // 每组同类型属性贡献 0.05 * (属性个数)^2 的加成
+            sumOfSquares += groupSize * groupSize;
         }
     }
+    const multiplier = (20 + sumOfSquares) / 20;
 
     // console.log('倍率:', multiplier);
 

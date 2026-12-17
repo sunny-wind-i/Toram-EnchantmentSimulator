@@ -1,0 +1,190 @@
+/* ==========================================================================
+   附魔计算器 · 结果渲染
+   --------------------------------------------------------------------------
+   · 场景1：最高成功率 + 前 N 个候选（负属性 / R / 步数 / 可展开的**附魔公式步骤** / 可复制的方案文本）
+   · 场景2：最小初始潜力 + 那套方案
+   ⚠ 页面上**不写「未证明最优 / 自检通过」这类标签**（用户 2026-12-16）；
+     只在做不到 100% 时给一句中性提示。
+   ========================================================================== */
+import { make, clear } from './dom.js';
+import {
+    propName, rateText, expectedText, negativesList,
+} from './format.js';
+import { buildFormulaText, buildStepsText, materialOf } from './formula.js';
+import { copyTextToClipboard } from '../ui/dom.js';
+
+/** 一段纯文字结果（错误 / 无解 / 提示） */
+export function renderText(text, isError) {
+    const frag = document.createDocumentFragment();
+    frag.appendChild(make('p', isError ? 'calc-result-note calc-status is-error' : 'calc-result-note', text));
+    return frag;
+}
+
+/**
+ * 步骤区：**不用表格**，直接把「附魔公式」的步骤部分贴出来（用户 2026-12-16）
+ * —— 一行一步、和复制出来的方案文本长得一模一样，还能直接选中抄走。
+ */
+function planBlock(res, expanded) {
+    // 最优的那套方案默认把步骤摊开（用户 2026-12-16）；其余候选默认收起
+    const box = make('div', expanded ? 'calc-plan-block' : 'calc-plan-block is-hidden');
+    const steps = make('pre', 'calc-plan-text', buildStepsText(res));
+    box.appendChild(steps);
+
+    const R = (res && Number.isFinite(res.R)) ? res.R : null;
+    box.appendChild(make('p',
+        R !== null && R >= 100 ? 'calc-plan-final is-ok' : 'calc-plan-final is-low',
+        `单条成功率 ${rateText(R)}`));
+    return box;
+}
+
+/** 复制按钮（复制成功后按钮文字短暂变成「已复制」） */
+function copyButton(text, label) {
+    const btn = make('button', 'calc-mini-btn', label || '复制方案文本');
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+        copyTextToClipboard(text).then((ok) => {
+            btn.textContent = ok ? '已复制 ✓' : '复制失败';
+            setTimeout(() => { btn.textContent = label || '复制方案文本'; }, 1500);
+        });
+    });
+    return btn;
+}
+
+/**
+ * 一张候选卡片
+ * @param {Object} p
+ * @param {Object} p.res         solve 结果
+ * @param {Object} p.negatives   这套方案的负属性（内部值）
+ * @param {number} [p.rank]
+ * @param {boolean} [p.isBest]
+ * @param {Object} p.ctx         { cond: {equipmentLabel, P0, basePotential} }
+ */
+function planCard({ res, negatives, rank, isBest, ctx }) {
+    const card = make('div', isBest ? 'calc-card is-best' : 'calc-card');
+
+    const head = make('div', 'calc-card-head');
+    if (rank !== undefined && rank !== null) head.appendChild(make('span', 'calc-card-rank', `#${rank}`));
+    const rateCls = res.R >= 100 ? 'calc-card-rate is-ok' : 'calc-card-rate is-low';
+    // 措辞跟模拟器一致：单条成功率（不是"单项"）
+    head.appendChild(make('span', rateCls, `单条成功率 ${rateText(res.R)}`));
+
+    // ⚠ 「末步前潜力 / 结束潜力」不显示（用户 2026-12-16：这两个数对玩家没意义）——
+    //   它们还留在 `res.trace` / `res.finalP` 里，方案文本和调试都还用得到。
+    const meta = [`${res.N} 步`];
+    if (res.expected !== undefined) meta.push(`期望成功率 ${expectedText(res.expected)}`);
+    // 总素材消耗（六种合计）：算得出来就显示 —— 「素材优先」线就是按它排的，得让人看得到
+    const mat = materialOf(res, ctx && ctx.cond ? ctx.cond.material : null);
+    if (mat) meta.push(`总素材消耗 ${mat.total}`);
+    head.appendChild(make('span', 'calc-card-meta', meta.join(' ｜ ')));
+    card.appendChild(head);
+
+    // ⚠ 写「新增负属性」而不是「负属性」：这一行显示的是**程序自动补上的**那几条。
+    //   负属性全由玩家手动指定时这里就是「无」—— 写「负属性：无」会被误解成"这套方案没有负属性"（用户 2026-12-16）。
+    const negs = negativesList(negatives);
+    const negLine = make('div');
+    if (negs.length) {
+        negLine.appendChild(make('span', 'calc-card-meta', '新增负属性：'));
+        for (const n of negs) negLine.appendChild(make('span', 'calc-tag calc-tag-neg', `${n.name} ${n.text}`));
+    } else {
+        negLine.appendChild(make('span', 'calc-card-meta', '新增负属性：无'));
+    }
+    card.appendChild(negLine);
+
+    const plan = planBlock(res, !!isBest);
+    const actions = make('div', 'calc-card-actions');
+    const toggle = make('button', 'calc-mini-btn', isBest ? '收起步骤' : '查看步骤');
+    toggle.type = 'button';
+    toggle.addEventListener('click', () => {
+        const hidden = plan.classList.toggle('is-hidden');
+        toggle.textContent = hidden ? '查看步骤' : '收起步骤';
+    });
+    actions.appendChild(toggle);
+    actions.appendChild(copyButton(buildFormulaText({
+        equipmentLabel: ctx.cond.equipmentLabel,
+        P0: ctx.cond.P0,
+        basePotential: ctx.cond.basePotential,
+        res,
+        material: ctx.cond.material,
+    })));
+    card.appendChild(actions);
+    card.appendChild(plan);
+    return card;
+}
+
+/** 场景1 结果 */
+export function renderScene1Result(result, ctx) {
+    const frag = document.createDocumentFragment();
+    if (!result || !result.ok || !result.best) {
+        frag.appendChild(renderText((result && result.note) || '未找到可用方案', true));
+        return frag;
+    }
+    const best = result.best;
+    const R = best.res.R;
+
+    const summary = make('div', 'calc-result-summary');
+    summary.appendChild(make('div', 'calc-result-big', `最高单条成功率 ${rateText(R)}　（${best.res.N} 步）`));
+    const note = make('p', 'calc-result-note');
+    // 「候选方案」= 不同负属性（退潜）组合各解一次。词条被填满（没有剩余槽位）时只有一种组合，
+    // chooseNegatives 走早退分支、不报 evaluated/solved —— 这时直接把它的说明写出来（别显示「精算 — 组」）
+    note.textContent = Number.isFinite(result.solved)
+        ? `初始潜力 ${ctx.cond.P0} ｜ 候选 ${result.evaluated ?? '—'} 组，精算 ${result.solved} 组`
+        : `初始潜力 ${ctx.cond.P0} ｜ ${result.note || '按给定目标求解'}`;
+    summary.appendChild(note);
+
+    const list = result.candidates && result.candidates.length ? result.candidates : [best];
+    // 「做不到 100%」要按**全部列出的候选**判断（不只是 #1）：
+    // 备用属性（MP自回%）现在只是排序偏好，排在后面的候选可能反而做到了 100%
+    const anyReach100 = list.some(c => c.res && c.res.R >= 100);
+    if (!anyReach100) {
+        summary.appendChild(make('p', 'calc-result-note',
+            '当前初始潜力无法达到 100% 稳附，可用「② 求最小初始潜力」反推所需初始潜力。'));
+    }
+    if (result.softUsed && result.softUsed.length) {
+        summary.appendChild(make('p', 'calc-result-note',
+            `#1 用到了尽量不用的备用属性：${result.softUsed.map(propName).join('、')}`));
+    }
+    frag.appendChild(summary);
+
+    list.forEach((cand, i) => {
+        frag.appendChild(planCard({
+            res: cand.res,
+            negatives: cand.negatives,
+            rank: i + 1,
+            isBest: i === 0,
+            ctx,
+        }));
+    });
+    return frag;
+}
+
+/** 场景2 结果 */
+export function renderScene2Result(result, ctx) {
+    const frag = document.createDocumentFragment();
+    if (!result || !result.ok) {
+        frag.appendChild(renderText((result && result.note) || '未找到答案', true));
+        return frag;
+    }
+    const summary = make('div', 'calc-result-summary');
+    summary.appendChild(make('div', 'calc-result-big', `最小初始潜力 ${result.minP0}`));
+    summary.appendChild(make('p', 'calc-result-note',
+        `初始潜力 ${result.minP0} 即可达到 100% 稳附（${result.res.N} 步）；搜索上界 ${ctx.p0Max ?? 200}。`));
+    frag.appendChild(summary);
+
+    frag.appendChild(planCard({
+        res: result.res,
+        negatives: result.negatives,
+        isBest: true,
+        ctx: {
+            ...ctx,
+            cond: { ...ctx.cond, P0: result.minP0 },
+        },
+    }));
+    return frag;
+}
+
+/** 把结果挂到容器上 */
+export function mountResult(panel, body, fragment) {
+    clear(body);
+    body.appendChild(fragment);
+    if (panel) panel.classList.remove('is-hidden');
+}

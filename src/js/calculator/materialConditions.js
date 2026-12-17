@@ -1,0 +1,218 @@
+/* ==========================================================================
+   附魔计算器 · 「素材条件」弹窗
+   --------------------------------------------------------------------------
+   为什么要这些：优化策略选「素材优先」时要最小化**总素材消耗**，而素材消耗除了目标属性本身，
+   还取决于这几项（全部是模拟器「素材条件」里的同一批）：
+     · 铁砧技能等级（0~40，300 级附魔新特性：按 基础素材消耗×铁砧/100×2 向下取整到 0.5 折减）
+     · 锻冶熟练度（每 10 级 −1%，每 50 级再 −1%）
+     · 理解技能等级 × 6（金属 / 布料 / 兽品 / 木材 / 药品 / 魔素，每级 −1%）
+     · 大师级强化技术II（只影响**期望成功率**的显示，不影响潜力/素材 —— 一起在这里配，公式文本才完整）
+   默认值取 `modules/GameDefaults.js`（与模拟器一致：40 / 0 / 全 10 / 10）。
+   填法用**弹窗**（用户 2026-12-16）：平时不占版面，也不用一排输入框压在上面；值存进 localStorage。
+   ========================================================================== */
+import GameDefaults from '../modules/GameDefaults.js';
+import { make, clear, on, readInt } from './dom.js';
+
+/** 六项理解技能（键 = 素材键，顺序即输入顺序） */
+const UNDERSTANDING_FIELDS = [
+    ['metal', '理解金属'],
+    ['cloth', '理解布料'],
+    ['beast', '理解兽品'],
+    ['wood', '理解木材'],
+    ['medicine', '理解药品'],
+    ['mana', '理解魔素'],
+];
+const ANVIL_MAX = 40;
+const UNDERSTANDING_MAX = 10;
+/**
+ * 锻冶熟练度上限：素材折减 = `floor(锻冶/10) + floor(锻冶/50)` 个百分点，
+ * 到 840 正好 84+16 = 100%（素材消耗降到 0）；再往上折减就 >100%、素材消耗会算成**负数**，
+ * 界面上显示出来很怪。⇒ 输入框夹到 840（模拟器那边没有上限，但游戏里也不会超过 100%）。
+ */
+const SMITHING_MAX = 840;
+const MASTER2_MAX = 10;
+
+/** 默认素材条件（与模拟器 / GameDefaults 一致） */
+export function materialDefaults() {
+    return {
+        anvilLevel: GameDefaults.ANVIL_LEVEL,
+        smithingLevel: GameDefaults.SMITHING_LEVEL,
+        understandingSkills: {
+            metal: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
+            cloth: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
+            beast: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
+            wood: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
+            medicine: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
+            mana: GameDefaults.UNDERSTANDING_SKILL_LEVEL,
+        },
+        masterEnhancement2Level: GameDefaults.MASTER_ENHANCEMENT_2_LEVEL,
+    };
+}
+
+/** 把读到的（可能残缺的）素材条件补成完整的一份，并把数值夹进合法范围 */
+export function normalizeMaterial(raw) {
+    const d = materialDefaults();
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const und = src.understandingSkills && typeof src.understandingSkills === 'object' ? src.understandingSkills : {};
+    const clamp = (v, def, max) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return def;
+        return Math.max(0, Math.min(max, Math.round(n)));
+    };
+    const out = {
+        anvilLevel: clamp(src.anvilLevel, d.anvilLevel, ANVIL_MAX),
+        smithingLevel: clamp(src.smithingLevel, d.smithingLevel, SMITHING_MAX),
+        masterEnhancement2Level: clamp(src.masterEnhancement2Level, d.masterEnhancement2Level, MASTER2_MAX),
+        understandingSkills: {},
+    };
+    for (const [key] of UNDERSTANDING_FIELDS) {
+        out.understandingSkills[key] = clamp(und[key], d.understandingSkills[key], UNDERSTANDING_MAX);
+    }
+    return out;
+}
+
+/** 一句话摘要（按钮旁边 / 提示里用） */
+export function materialSummary(m) {
+    const v = normalizeMaterial(m);
+    const und = UNDERSTANDING_FIELDS.map(([k]) => v.understandingSkills[k]);
+    const undText = und.every(x => x === und[0]) ? `理解素材 全 ${und[0]}` : `理解素材 ${und.join('/')}`;
+    return `铁砧 ${v.anvilLevel} ｜ 锻冶 ${v.smithingLevel} ｜ ${undText} ｜ 大师II ${v.masterEnhancement2Level}`;
+}
+
+/**
+ * 素材条件弹窗（遮罩 + 对话框，复用 .calc-modal 那套样式）
+ * @param {Object} p
+ * @param {HTMLElement} p.panel      弹窗容器（`.calc-modal is-hidden`）
+ * @param {() => Object} p.getValues 取当前值（打开时填表用）
+ * @param {(values:Object) => void} p.onApply 点「完成」时回调（已经夹过范围）
+ */
+export function createMaterialModal({ panel, getValues, onApply }) {
+    if (!panel) return null;
+
+    const backdrop = make('div', 'calc-modal-backdrop');
+    const dialog = make('div', 'calc-modal-dialog calc-import-dialog');
+
+    const head = make('div', 'calc-picker-head');
+    head.appendChild(make('h3', 'calc-picker-title', '角色设定'));
+    const closeBtn = make('button', 'calc-picker-close', '×');
+    closeBtn.type = 'button';
+    closeBtn.title = '关闭';
+    closeBtn.setAttribute('aria-label', '关闭');
+    head.appendChild(closeBtn);
+
+    const body = make('div', 'calc-import-body');
+    body.appendChild(make('p', 'calc-hint',
+        '素材消耗与铁砧等级、锻冶熟练度、理解技能等级有关（选「素材优先」时才影响排序）；' +
+        '大师级强化技术II 只影响期望成功率的显示。公式文本里也按这里的设定写出素材消耗。'));
+
+    const inputs = {};
+    /** 建一个输入分组（标题 + 若干输入框）—— 手机上分成两组才好读（原来 9 个框排成一长条） */
+    const addGroup = (title, defs) => {
+        body.appendChild(make('h4', 'calc-material-sub', title));
+        const grid = make('div', 'calc-grid calc-material-grid');
+        for (const [id, label, min, max] of defs) {
+            const wrap = make('label', 'calc-field');
+            wrap.appendChild(make('span', 'calc-field-label', label));
+            const input = make('input', 'calc-input');
+            input.type = 'number';
+            input.id = id;
+            input.min = String(min);
+            input.max = String(max);
+            input.step = '1';
+            input.inputMode = 'numeric';
+            wrap.appendChild(input);
+            grid.appendChild(wrap);
+            inputs[id] = input;
+        }
+        body.appendChild(grid);
+    };
+    addGroup('素材基础', [
+        ['calcMatAnvil', '铁砧技能等级', 0, ANVIL_MAX],
+        ['calcMatSmith', '锻冶熟练度', 0, SMITHING_MAX],
+        ['calcMatMaster2', '大师级强化技术II', 0, MASTER2_MAX],
+    ]);
+    addGroup('理解技能等级', UNDERSTANDING_FIELDS.map(([key, label]) => [
+        `calcMatUnd_${key}`, label, 0, UNDERSTANDING_MAX,
+    ]));
+    const hint = make('p', 'calc-import-hint');
+    body.appendChild(hint);
+
+    const foot = make('div', 'calc-picker-foot');
+    foot.appendChild(make('span', 'calc-picker-picked', '点「完成」后保存到本机浏览器'));
+    const applyBtn = make('button', 'calc-picker-done', '完成');
+    applyBtn.type = 'button';
+    foot.appendChild(applyBtn);
+
+    dialog.appendChild(head);
+    dialog.appendChild(body);
+    dialog.appendChild(foot);
+    clear(panel);
+    panel.classList.add('calc-modal');
+    panel.appendChild(backdrop);
+    panel.appendChild(dialog);
+
+    let opened = false;
+    let prevOverflow = null;
+
+    /** 把当前值填进输入框 */
+    function fill() {
+        const v = normalizeMaterial(getValues ? getValues() : null);
+        inputs.calcMatAnvil.value = String(v.anvilLevel);
+        inputs.calcMatSmith.value = String(v.smithingLevel);
+        inputs.calcMatMaster2.value = String(v.masterEnhancement2Level);
+        for (const [key] of UNDERSTANDING_FIELDS) {
+            inputs[`calcMatUnd_${key}`].value = String(v.understandingSkills[key]);
+        }
+    }
+
+    /** 把输入框读成一份素材条件（夹过范围） */
+    function read() {
+        const und = {};
+        for (const [key] of UNDERSTANDING_FIELDS) {
+            und[key] = readInt(inputs[`calcMatUnd_${key}`], GameDefaults.UNDERSTANDING_SKILL_LEVEL, 0, UNDERSTANDING_MAX);
+        }
+        return normalizeMaterial({
+            anvilLevel: readInt(inputs.calcMatAnvil, GameDefaults.ANVIL_LEVEL, 0, ANVIL_MAX),
+            smithingLevel: readInt(inputs.calcMatSmith, GameDefaults.SMITHING_LEVEL, 0, SMITHING_MAX),
+            masterEnhancement2Level: readInt(inputs.calcMatMaster2, GameDefaults.MASTER_ENHANCEMENT_2_LEVEL, 0, MASTER2_MAX),
+            understandingSkills: und,
+        });
+    }
+
+    function open() {
+        if (opened) return;
+        opened = true;
+        panel.classList.remove('is-hidden');
+        prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        hint.textContent = '';
+        hint.className = 'calc-import-hint';
+        fill();
+    }
+    function close() {
+        if (!opened) return;
+        opened = false;
+        panel.classList.add('is-hidden');
+        if (prevOverflow !== null) {
+            document.body.style.overflow = prevOverflow;
+            prevOverflow = null;
+        }
+    }
+    const doApply = () => {
+        const v = read();
+        if (onApply) onApply(v);
+        hint.textContent = '已保存';
+        hint.className = 'calc-import-hint is-ok';
+        close();
+    };
+
+    on(closeBtn, 'click', close);
+    on(backdrop, 'click', close);
+    on(applyBtn, 'click', doApply);
+    document.addEventListener('keydown', (e) => {
+        if (opened && e.key === 'Escape') { e.stopPropagation(); close(); }
+    });
+
+    panel.classList.add('is-hidden');
+    return { open, close, get isOpen() { return opened; } };
+}

@@ -1,0 +1,1482 @@
+/* ==========================================================================
+   附魔计算器（自动求解页面）样式
+   --------------------------------------------------------------------------
+   · 配色 = 模拟器那套「清新蓝白」（同一组 --es-* 变量值，见
+     EnchantmentSimulator.css 的第 18 节主题层）→ 两页看起来是同一个东西。
+   · ⚠ 所有选择器都锁在 `.EnchantmentCalculatorDiv` 之内：这页要挂到 BWIKI 上，
+     不能覆盖/误伤 Bootstrap 3 的全局规则（`.hidden` `.modal` `.active` `.panel`…），
+     所以这里**不写任何全局重置**，类名一律 `calc-` 前缀，状态类用 `.is-on` / `.is-hidden`。
+   · 变量定义在容器上（不是 :root）→ 变量只在这个子树里生效，不污染 wiki。
+   · 点击区 ≥44px；断点 1024 / 768 / 480 / 400。
+   ========================================================================== */
+
+.EnchantmentCalculatorDiv {
+    /* ---------- 设计变量（与模拟器同值） ---------- */
+    --es-bg: #f4f8fc;
+    --es-surface: #ffffff;
+    --es-surface-2: #f7fafd;
+    --es-surface-3: #eaf2fb;
+    --es-hover: #f1f7fd;
+    --es-border: #e3ecf6;
+    --es-border-strong: #cfdcec;
+
+    --es-text: #37445a;
+    --es-text-2: #5b6a80;
+    --es-text-3: #63708a;
+
+    --es-primary: #4a7aa4;
+    --es-primary-text: #3f6d97;
+    --es-primary-hover: #417098;
+    --es-primary-soft: #eef5fd;
+    --es-primary-border: #c2d9ef;
+
+    --es-success: #4f8464;
+    --es-success-soft: #eef5ef;
+    --es-danger: #a0555e;
+    --es-danger-hover: #8c464e;
+    --es-danger-soft: #fdf3f4;
+    --es-danger-soft-hover: #f9ebec;
+    --es-danger-border: #ecd4d7;
+    --es-warn: #a5853f;
+
+    --es-radius-xl: 14px;
+    --es-radius-lg: 10px;
+    --es-radius: 8px;
+    --es-radius-sm: 6px;
+    --es-shadow: 0 1px 2px rgba(55, 69, 90, .04), 0 6px 18px rgba(55, 69, 90, .05);
+    --es-shadow-lg: 0 12px 30px rgba(55, 69, 90, .14);
+    --es-ring: 0 0 0 3px rgba(130, 175, 220, .34);
+    --es-grid: #e8eff8;
+
+    --es-font: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif;
+    --es-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+
+    /* ---------- 容器 ---------- */
+    box-sizing: border-box;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 16px;
+    background-color: var(--es-bg);
+    border-radius: var(--es-radius-xl);
+    font-family: var(--es-font);
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--es-text);
+    -webkit-font-smoothing: antialiased;
+}
+
+.EnchantmentCalculatorDiv *,
+.EnchantmentCalculatorDiv *::before,
+.EnchantmentCalculatorDiv *::after {
+    box-sizing: border-box;
+}
+
+.EnchantmentCalculatorDiv .is-hidden {
+    display: none !important;
+}
+
+/* 独立成页时让 body 也铺上同一种底色（wiki 里容器不直接在 body 下，这条不生效） */
+body:has(> .EnchantmentCalculatorDiv) {
+    margin: 0;
+    background-color: #f4f8fc;
+}
+
+/* ---------------------------- 页头 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-header {
+    margin-bottom: 14px;
+}
+
+.EnchantmentCalculatorDiv .calc-title {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: .3px;
+    color: var(--es-primary-text);
+    margin: 0 0 4px;
+}
+
+.EnchantmentCalculatorDiv .calc-subtitle {
+    margin: 0;
+    color: var(--es-text-2);
+    font-size: 13px;
+}
+
+/* ---------------------------- 卡片容器 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-panel {
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-xl);
+    box-shadow: var(--es-shadow);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+}
+
+.EnchantmentCalculatorDiv .calc-block {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--es-border);
+}
+
+.EnchantmentCalculatorDiv .calc-block-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--es-text);
+    margin: 0 0 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-hint {
+    margin: 0 0 10px;
+    color: var(--es-text-3);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.EnchantmentCalculatorDiv .calc-hint-top {
+    margin-top: -4px;
+}
+
+/* 区块标题行：标题 + 右侧的「＋ 添加属性」按钮（按钮和面板挨着，列表再往下长） */
+.EnchantmentCalculatorDiv .calc-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-block-head .calc-block-title {
+    margin: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-block-head .calc-add-btn {
+    margin-top: 0;
+}
+
+/* 标题行右侧的按钮组（清空 + 添加） */
+.EnchantmentCalculatorDiv .calc-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.EnchantmentCalculatorDiv .calc-clear-btn {
+    padding: 10px 16px;
+    font-size: 14px;
+    font-family: inherit;
+    font-weight: 600;
+    color: var(--es-danger);
+    background-color: var(--es-danger-soft);
+    border: 1px solid var(--es-danger-border);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-clear-btn:hover {
+    background-color: var(--es-danger-soft-hover);
+}
+
+/* ---------------------------- 模式切换 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-mode-switch {
+    display: flex;
+    gap: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-mode-btn {
+    flex: 1 1 0;
+    padding: 10px 14px;
+    font-size: 14px;
+    font-family: inherit;
+    font-weight: 600;
+    color: var(--es-text-2);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+    min-height: 44px;
+}
+
+.EnchantmentCalculatorDiv .calc-mode-btn:hover {
+    background-color: var(--es-hover);
+    color: var(--es-text);
+}
+
+.EnchantmentCalculatorDiv .calc-mode-btn.is-on {
+    background-color: var(--es-primary);
+    border-color: var(--es-primary-hover);
+    color: #fff;
+}
+
+.EnchantmentCalculatorDiv .calc-mode-hint {
+    margin: 10px 0 0;
+    color: var(--es-primary-text);
+    font-size: 13px;
+    background-color: var(--es-primary-soft);
+    border-left: 3px solid var(--es-primary-border);
+    padding: 8px 12px;
+    border-radius: 0 var(--es-radius-sm) var(--es-radius-sm) 0;
+}
+
+/* ---------------------------- 表单 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+}
+
+/* 素材条件弹窗里的输入（铁砧 / 锻冶 / 大师II + 6 项理解技能）：三列更好看 */
+.EnchantmentCalculatorDiv .calc-material-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.EnchantmentCalculatorDiv .calc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-field-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--es-text-2);
+}
+
+.EnchantmentCalculatorDiv .calc-field-wide {
+    grid-column: 1 / -1;
+}
+
+.EnchantmentCalculatorDiv .calc-check-line {
+    flex-direction: row;
+    align-items: center;
+    gap: 9px;
+    margin-top: 12px;
+    padding: 8px 12px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    font-size: 13px;
+    color: var(--es-text-2);
+}
+
+.EnchantmentCalculatorDiv .calc-check-line:hover {
+    background-color: var(--es-hover);
+}
+
+.EnchantmentCalculatorDiv .calc-input {
+    width: 100%;
+    padding: 9px 12px;
+    font-size: 15px;
+    font-family: inherit;
+    color: var(--es-text);
+    background-color: #fff;
+    border: 1px solid var(--es-border-strong);
+    border-radius: var(--es-radius);
+    min-height: 44px;
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-input:focus {
+    outline: none;
+    border-color: var(--es-primary);
+    box-shadow: var(--es-ring);
+    background-color: #fff;
+}
+
+.EnchantmentCalculatorDiv .calc-input::placeholder {
+    color: #9aa8bb;
+}
+
+.EnchantmentCalculatorDiv input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--es-primary);
+}
+
+/* ---------------------------- 优化策略（单选） ---------------------------- */
+.EnchantmentCalculatorDiv .calc-optimize {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-opt-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 12px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    font-size: 13px;
+    color: var(--es-text);
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-opt-item:hover {
+    background-color: var(--es-hover);
+    border-color: var(--es-primary-border);
+}
+
+/* 选中的那条也压一下色，不然单选看着和没选一样 */
+.EnchantmentCalculatorDiv .calc-opt-item:has(input:checked) {
+    background-color: var(--es-primary-soft);
+    border-color: var(--es-primary-border);
+}
+
+.EnchantmentCalculatorDiv .calc-opt-item input[type="radio"] {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--es-primary);
+}
+
+/* ---------------------------- 退潜策略 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-strategies {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-strategy-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px 12px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-strategy-item:hover {
+    background-color: var(--es-hover);
+    border-color: var(--es-primary-border);
+}
+
+.EnchantmentCalculatorDiv .calc-strategy-item input[type="checkbox"] {
+    margin-top: 3px;
+}
+
+.EnchantmentCalculatorDiv .calc-strategy-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.EnchantmentCalculatorDiv .calc-strategy-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--es-text);
+}
+
+.EnchantmentCalculatorDiv .calc-strategy-desc {
+    font-size: 12px;
+    color: var(--es-text-3);
+    line-height: 1.45;
+}
+
+/* ---------------------------- 自定义黑名单组 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-black-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* 方块勾选卡：和上面那排退潜策略同一套样子（浅灰底 + 细描边 + 圆角） */
+.EnchantmentCalculatorDiv .calc-black-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    min-height: 44px;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-black-card:hover {
+    background-color: var(--es-hover);
+    border-color: var(--es-primary-border);
+}
+
+.EnchantmentCalculatorDiv .calc-black-card-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 0;
+    min-width: 0;
+    cursor: pointer;
+    padding: 4px 0;
+}
+
+.EnchantmentCalculatorDiv .calc-black-card-main input[type="checkbox"] {
+    margin-top: 3px;
+}
+
+.EnchantmentCalculatorDiv .calc-black-card-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-black-card-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--es-text);
+}
+
+.EnchantmentCalculatorDiv .calc-black-card-desc {
+    font-size: 12px;
+    color: var(--es-text-3);
+    line-height: 1.45;
+}
+
+/* 没勾上：字变淡，表示这组现在不生效 */
+.EnchantmentCalculatorDiv .calc-black-card.is-off .calc-black-card-name,
+.EnchantmentCalculatorDiv .calc-black-card.is-off .calc-black-card-desc {
+    color: var(--es-text-3);
+    opacity: .7;
+}
+
+.EnchantmentCalculatorDiv .calc-black-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.EnchantmentCalculatorDiv .calc-black-mini {
+    padding: 8px 12px;
+    min-height: 44px;
+    font-size: 13px;
+    font-family: inherit;
+    font-weight: 600;
+    color: var(--es-primary-text);
+    background-color: var(--es-surface);
+    border: 1px solid var(--es-primary-border);
+    border-radius: var(--es-radius-sm);
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-black-mini:hover {
+    background-color: var(--es-primary-soft);
+}
+
+.EnchantmentCalculatorDiv .calc-black-drop {
+    color: var(--es-danger);
+    border-color: var(--es-danger-border);
+}
+
+.EnchantmentCalculatorDiv .calc-black-drop:hover {
+    background-color: var(--es-danger-soft-hover);
+}
+
+/* 弹窗里的「组名」那一行 */
+.EnchantmentCalculatorDiv .calc-picker-namerow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background-color: var(--es-surface);
+    border-bottom: 1px solid var(--es-border);
+}
+
+.EnchantmentCalculatorDiv .calc-picker-namelabel {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--es-text-2);
+    white-space: nowrap;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-nameinput {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+@media (max-width: 480px) {
+    .EnchantmentCalculatorDiv .calc-black-card {
+        flex-wrap: wrap;
+    }
+
+    .EnchantmentCalculatorDiv .calc-black-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+/* ---------------------------- 属性行 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-attr-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+}
+
+/* 「− 数值 ＋」一组：步进按内部值 1 点走，实际值步长由属性自己决定 */
+.EnchantmentCalculatorDiv .calc-attr-stepper {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-step {
+    width: 44px;
+    height: 44px;
+    /* 长按到最小/最大：别让长按选中文字或弹系统菜单 */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    font-size: 18px;
+    line-height: 1;
+    font-family: inherit;
+    font-weight: 700;
+    color: var(--es-primary-text);
+    background-color: var(--es-primary-soft);
+    border: 1px solid var(--es-primary-border);
+    border-radius: var(--es-radius-sm);
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-step:hover:not(:disabled) {
+    background-color: #dfeefc;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-step:disabled {
+    color: #a9b8c9;
+    background-color: #f2f6fa;
+    border-color: #e2eaf3;
+    cursor: not-allowed;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-namebox {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--es-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-pct {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--es-primary-text);
+}
+
+.EnchantmentCalculatorDiv .calc-attr-num {
+    width: 78px;
+    text-align: center;
+    padding-left: 6px;
+    padding-right: 6px;
+    font-variant-numeric: tabular-nums;
+    /* 已经有 ± 按钮了：把浏览器自带的上下箭头藏掉（窄屏也省地方） */
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-num::-webkit-outer-spin-button,
+.EnchantmentCalculatorDiv .calc-attr-num::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-del {
+    width: 44px;
+    height: 44px;
+    font-size: 19px;
+    line-height: 1;
+    font-family: inherit;
+    color: var(--es-danger);
+    background-color: var(--es-danger-soft);
+    border: 1px solid var(--es-danger-border);
+    border-radius: var(--es-radius-sm);
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-del:hover {
+    background-color: var(--es-danger-soft-hover);
+}
+
+.EnchantmentCalculatorDiv .calc-attr-hint {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    color: var(--es-text-3);
+    margin: -4px 0 0;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-hint.is-bad {
+    color: var(--es-danger);
+    font-weight: 600;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-empty {
+    color: var(--es-text-3);
+    font-size: 13px;
+    padding: 6px 2px;
+    margin: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-add-btn {
+    margin-top: 10px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-family: inherit;
+    font-weight: 600;
+    color: var(--es-primary-text);
+    background-color: var(--es-primary-soft);
+    border: 1px solid var(--es-primary-border);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-add-btn:hover {
+    background-color: #e3effc;
+}
+
+.EnchantmentCalculatorDiv .calc-add-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+/* ---------------------------- 属性选择面板（弹窗） ---------------------------- */
+/* 遮罩 + 居中对话框；头部用深钢蓝（和页面那套淡蓝白明显拉开层次） */
+.EnchantmentCalculatorDiv .calc-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.EnchantmentCalculatorDiv .calc-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(24, 36, 52, .58);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+}
+
+.EnchantmentCalculatorDiv .calc-modal-dialog {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(760px, 100%);
+    max-height: min(86vh, 760px);
+    background-color: #fff;
+    border: 1px solid #2f5b83;
+    border-radius: var(--es-radius-xl);
+    box-shadow: 0 24px 64px rgba(16, 28, 44, .42);
+    overflow: hidden;
+}
+
+/* 头部：深钢蓝渐变 + 白字（弹窗自己的色系，和页面区分开） */
+.EnchantmentCalculatorDiv .calc-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background-image: linear-gradient(135deg, #27496b, #3f6d97);
+    color: #fff;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    color: #fff;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-close {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+    line-height: 1;
+    font-family: inherit;
+    color: #fff;
+    background-color: rgba(255, 255, 255, .16);
+    border: 1px solid rgba(255, 255, 255, .32);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-close:hover {
+    background-color: rgba(255, 255, 255, .3);
+}
+
+/* 底栏：已选条数 + 完成 */
+.EnchantmentCalculatorDiv .calc-picker-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background-color: #eef4fb;
+    border-top: 1px solid #c6d8ea;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-picked {
+    font-size: 13px;
+    font-weight: 600;
+    color: #2f5b83;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-done {
+    padding: 10px 26px;
+    min-height: 44px;
+    font-size: 14px;
+    font-family: inherit;
+    font-weight: 700;
+    color: #fff;
+    background-color: #2f5b83;
+    border: 1px solid #27496b;
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-done:hover {
+    background-color: #27496b;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background-color: #dce8f5;
+    border-bottom: 1px solid #b8cde4;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-search {
+    position: relative;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-search-input {
+    padding-right: 40px;
+    border-color: #b8cde4;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-clear {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 36px;
+    font-size: 19px;
+    line-height: 1;
+    font-family: inherit;
+    color: var(--es-text-2);
+    background: none;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color .15s ease, color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-clear:hover {
+    color: var(--es-text);
+    background-color: var(--es-primary-soft);
+}
+
+.EnchantmentCalculatorDiv .calc-picker-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 13px;
+    color: var(--es-text);
+    background-color: var(--es-surface);
+    border: 1px solid #b8cde4;
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+}
+
+/* 数量行：特意压成「比工具栏浅、比列表深」的中间调，让三层分得开 */
+.EnchantmentCalculatorDiv .calc-picker-count {
+    margin: 0;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--es-text-2);
+    background-color: #f0f5fb;
+    border-bottom: 1px solid #c6d8ea;
+}
+
+/* 「只看推荐退潜」的说明行 */
+.EnchantmentCalculatorDiv .calc-picker-hint {
+    margin: 0;
+    padding: 8px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #37624a;
+    background-color: #e4efe7;
+    border-bottom: 1px solid #c3dbc9;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background-color: #f6fafd;   /* 比卡片再深一档 ⇒ 白色属性格子自己浮出来 */
+}
+
+.EnchantmentCalculatorDiv .calc-picker-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-list::-webkit-scrollbar-track {
+    background: var(--es-surface-2);
+}
+
+.EnchantmentCalculatorDiv .calc-picker-list::-webkit-scrollbar-thumb {
+    background: #b9cbdd;
+    border-radius: 4px;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-list::-webkit-scrollbar-thumb:hover {
+    background: #9fb8d0;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-cat {
+    border-bottom: 1px solid #c6d8ea;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-cat:last-child {
+    border-bottom: none;
+}
+
+/* 类别头 = 整块面板里最深的一层（不然和工具栏/数量行糊在一起） */
+.EnchantmentCalculatorDiv .calc-picker-cat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px;
+    background-color: #cfe0f2;
+    border-bottom: 1px solid #b8cde4;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-cat-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #2f5b83;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-cat-count {
+    font-size: 12px;
+    font-weight: 600;
+    color: #2f5b83;
+    background-color: #fff;
+    border: 1px solid #b8cde4;
+    padding: 1px 9px;
+    border-radius: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 4px;
+    padding: 6px;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    min-height: 44px;
+    font-family: inherit;
+    font-size: 13px;
+    text-align: left;
+    color: var(--es-text);
+    background-color: #fff;
+    border: 1px solid #dde8f4;   /* 给个看得见的描边 —— 格子才是一块块，不是一片白 */
+    border-radius: var(--es-radius-sm);
+    cursor: pointer;
+    overflow: hidden;          /* 窄格子时先把属性名截断，别把标/边界挤出格子 */
+    transition: background-color .12s ease, border-color .12s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item:hover {
+    background-color: #e3eefb;
+    border-color: #9fc1e0;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-mark {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    line-height: 16px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+    background-color: #fff;
+    border: 1px solid #a9c1da;
+    border-radius: 4px;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item.is-picked {
+    background-color: #cfe2f5;
+    border-color: #7fabd2;
+    box-shadow: inset 3px 0 0 var(--es-primary);   /* 左边一条主色条，选中的一眼就认出来 */
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item.is-picked .calc-picker-mark {
+    background-color: var(--es-primary);
+    border-color: var(--es-primary-hover);
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item.is-picked .calc-picker-name {
+    color: #245079;
+    font-weight: 600;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item.is-blocked {
+    cursor: not-allowed;
+    background-color: #eef2f7;
+    border-color: #dde8f4;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item.is-blocked:hover {
+    background-color: #eef2f7;
+    border-color: #dde8f4;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-item.is-blocked .calc-picker-name {
+    color: var(--es-text-3);
+}
+
+.EnchantmentCalculatorDiv .calc-picker-name {
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-pct {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--es-primary-text);
+}
+
+/* 「推荐退潜」标（只有负属性面板有） */
+.EnchantmentCalculatorDiv .calc-picker-reco {
+    margin-left: auto;          /* 靠右对齐：负属性格子只留「名字 + % + 这个标」 */
+    font-size: 11px;
+    font-weight: 600;
+    color: #3f6f52;
+    background-color: var(--es-success-soft);
+    border: 1px solid #cfe2d5;
+    padding: 1px 6px;
+    border-radius: var(--es-radius-sm);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-bound {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--es-text-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-blocked {
+    font-size: 12px;
+    color: var(--es-danger);
+    white-space: nowrap;
+}
+
+.EnchantmentCalculatorDiv .calc-picker-empty {
+    margin: 0;
+    padding: 18px 14px;
+    text-align: center;
+    color: var(--es-text-2);
+    font-size: 13px;
+}
+
+/* ---------------------------- 操作区 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--es-border);
+}
+
+.EnchantmentCalculatorDiv .calc-run-btn,
+.EnchantmentCalculatorDiv .calc-cancel-btn {
+    padding: 11px 24px;
+    font-size: 15px;
+    font-family: inherit;
+    font-weight: 600;
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    transition: background-color .15s ease, border-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-run-btn {
+    color: #fff;
+    background-color: var(--es-primary);
+    border: 1px solid var(--es-primary-hover);
+}
+
+.EnchantmentCalculatorDiv .calc-run-btn:hover:not(:disabled) {
+    background-color: var(--es-primary-hover);
+}
+
+.EnchantmentCalculatorDiv .calc-cancel-btn {
+    color: var(--es-warn);
+    background-color: #fbf7ec;
+    border: 1px solid #e5d6b3;
+}
+
+.EnchantmentCalculatorDiv .calc-cancel-btn:hover:not(:disabled) {
+    background-color: #f7f0de;
+}
+
+.EnchantmentCalculatorDiv .calc-run-btn:disabled,
+.EnchantmentCalculatorDiv .calc-cancel-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.EnchantmentCalculatorDiv .calc-status {
+    font-size: 13px;
+    color: var(--es-text-2);
+}
+
+.EnchantmentCalculatorDiv .calc-status.is-error {
+    color: var(--es-danger);
+    font-weight: 600;
+}
+
+.EnchantmentCalculatorDiv .calc-progress {
+    margin-top: 12px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--es-surface-3);
+    overflow: hidden;
+}
+
+.EnchantmentCalculatorDiv .calc-progress-bar {
+    display: block;
+    height: 100%;
+    width: 0;
+    background-color: var(--es-primary);
+    transition: width .2s linear;
+}
+
+/* ---------------------------- 结果区 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-result-summary {
+    background-color: var(--es-primary-soft);
+    border: 1px solid var(--es-primary-border);
+    border-radius: var(--es-radius);
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    font-size: 14px;
+}
+
+.EnchantmentCalculatorDiv .calc-result-big {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--es-primary-text);
+}
+
+.EnchantmentCalculatorDiv .calc-result-note {
+    color: var(--es-text-2);
+    font-size: 13px;
+    margin: 5px 0 0;
+}
+
+.EnchantmentCalculatorDiv .calc-card {
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius-lg);
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    background-color: var(--es-surface);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-card.is-best {
+    border-color: var(--es-primary-border);
+    box-shadow: var(--es-shadow);
+}
+
+.EnchantmentCalculatorDiv .calc-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.EnchantmentCalculatorDiv .calc-card-rank {
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background-color: var(--es-primary);
+    border-radius: var(--es-radius-sm);
+    padding: 2px 9px;
+}
+
+.EnchantmentCalculatorDiv .calc-card-rate {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--es-primary-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.EnchantmentCalculatorDiv .calc-card-rate.is-ok {
+    color: var(--es-success);
+}
+
+.EnchantmentCalculatorDiv .calc-card-rate.is-low {
+    color: var(--es-warn);
+}
+
+.EnchantmentCalculatorDiv .calc-card-meta {
+    font-size: 13px;
+    color: var(--es-text-3);
+}
+
+.EnchantmentCalculatorDiv .calc-tag {
+    display: inline-block;
+    font-size: 12px;
+    color: var(--es-text-2);
+    background-color: var(--es-surface-3);
+    border-radius: var(--es-radius-sm);
+    padding: 2px 8px;
+    margin: 2px 5px 2px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.EnchantmentCalculatorDiv .calc-tag-neg {
+    color: var(--es-danger);
+    background-color: var(--es-danger-soft);
+    border: 1px solid var(--es-danger-border);
+}
+
+.EnchantmentCalculatorDiv .calc-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-mini-btn {
+    padding: 9px 16px;
+    font-size: 13px;
+    font-family: inherit;
+    font-weight: 600;
+    color: var(--es-primary-text);
+    background-color: var(--es-primary-soft);
+    border: 1px solid var(--es-primary-border);
+    border-radius: var(--es-radius);
+    cursor: pointer;
+    min-height: 44px;
+    transition: background-color .15s ease;
+}
+
+.EnchantmentCalculatorDiv .calc-mini-btn:hover {
+    background-color: #e3effc;
+}
+
+/* 步骤区：直接贴「附魔公式」的步骤文本（不用表格） */
+.EnchantmentCalculatorDiv .calc-plan-block {
+    margin-top: 12px;
+}
+
+.EnchantmentCalculatorDiv .calc-plan-text {
+    margin: 0;
+    padding: 10px 12px;
+    font-family: var(--es-font-mono);
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--es-text);
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    white-space: pre;
+    overflow-x: auto;
+    tab-size: 2;
+}
+
+/* 下面那行「单条成功率 xxx」 */
+.EnchantmentCalculatorDiv .calc-plan-final {
+    margin: 8px 0 0;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--es-success);
+}
+
+.EnchantmentCalculatorDiv .calc-plan-final.is-low {
+    color: var(--es-warn);
+}
+
+@media (max-width: 480px) {
+    .EnchantmentCalculatorDiv .calc-plan-text {
+        font-size: 13px;
+        line-height: 1.65;
+        padding: 9px 10px;
+    }
+}
+
+/* ---------------------------- 导入公式弹窗 ---------------------------- */
+.EnchantmentCalculatorDiv .calc-import-dialog {
+    max-height: min(88vh, 640px);
+}
+
+.EnchantmentCalculatorDiv .calc-import-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    overflow-y: auto;
+}
+
+.EnchantmentCalculatorDiv .calc-import-text {
+    width: 100%;
+    min-height: 200px;
+    font-family: var(--es-font-mono);
+    font-size: 13px;
+    line-height: 1.6;
+    resize: vertical;
+    white-space: pre;
+    overflow-x: auto;
+}
+
+.EnchantmentCalculatorDiv .calc-import-hint {
+    margin: 0;
+    font-size: 13px;
+    color: var(--es-text-2);
+    min-height: 18px;
+}
+
+.EnchantmentCalculatorDiv .calc-import-hint.is-bad {
+    color: var(--es-danger);
+    font-weight: 600;
+}
+
+.EnchantmentCalculatorDiv .calc-import-hint.is-ok {
+    color: var(--es-success);
+    font-weight: 600;
+}
+
+/* ---------------------------- 断点 ---------------------------- */
+@media (max-width: 1024px) {
+    .EnchantmentCalculatorDiv {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 768px) {
+    .EnchantmentCalculatorDiv .calc-strategies {
+        grid-template-columns: 1fr;
+    }
+
+    .EnchantmentCalculatorDiv .calc-grid {
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    }
+
+    .EnchantmentCalculatorDiv .calc-picker-items {
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .EnchantmentCalculatorDiv {
+        padding: 10px;
+        border-radius: 0;
+        font-size: 14px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-title {
+        font-size: 18px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-panel {
+        padding: 12px;
+        border-radius: var(--es-radius-lg);
+    }
+
+    .EnchantmentCalculatorDiv .calc-mode-switch {
+        flex-direction: column;
+    }
+
+    .EnchantmentCalculatorDiv .calc-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .EnchantmentCalculatorDiv .calc-attr-row {
+        grid-template-columns: minmax(0, 1fr) auto 44px;
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-attr-stepper {
+        gap: 4px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-attr-num {
+        width: 60px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-run-btn,
+    .EnchantmentCalculatorDiv .calc-cancel-btn {
+        flex: 1 1 auto;
+    }
+
+    .EnchantmentCalculatorDiv .calc-result-big {
+        font-size: 15px;
+    }
+
+    /* 手机：弹窗铺满整屏（当 sheet 用），列表自己撑满 */
+    .EnchantmentCalculatorDiv .calc-modal {
+        padding: 0;
+    }
+
+    .EnchantmentCalculatorDiv .calc-modal-dialog {
+        width: 100%;
+        height: 100%;
+        max-height: 100%;
+        border-radius: 0;
+        border: none;
+    }
+
+    .EnchantmentCalculatorDiv .calc-picker-items {
+        grid-template-columns: 1fr;
+    }
+
+    .EnchantmentCalculatorDiv .calc-picker-bound {
+        font-size: 11px;
+    }
+}
+
+@media (max-width: 400px) {
+    .EnchantmentCalculatorDiv .calc-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .EnchantmentCalculatorDiv .calc-attr-num {
+        width: 64px;
+    }
+}
+
+/* ---------------------------- 计算过程（可见日志） ---------------------------- */
+/* 场景② 的二分搜索一次十几秒，光报「正在试 P₀=…」太干 → 把探针/区间/自检逐行写出来 */
+.EnchantmentCalculatorDiv .calc-trace {
+    margin-top: 10px;
+    padding: 8px 10px;
+    max-height: 172px;
+    overflow-y: auto;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    font-family: var(--es-font-mono);
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--es-text-2);
+}
+
+.EnchantmentCalculatorDiv .calc-trace-line {
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.EnchantmentCalculatorDiv .calc-trace-line.is-ok {
+    color: var(--es-success);
+}
+
+.EnchantmentCalculatorDiv .calc-trace-line.is-bad {
+    color: var(--es-warn);
+}
+
+/* ---------------------------- 「角色设定」弹窗 ---------------------------- */
+/* 分组小标题（素材基础 / 理解技能等级） */
+.EnchantmentCalculatorDiv .calc-material-sub {
+    margin: 2px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--es-text-2);
+}
+
+/* ⚠ 手机端这两组输入**保持两列**（用户 2026-12-16：9 个框排成一列又长又怪）——
+   所以要压在 ≤400px 那条 `.calc-grid{1fr}` 之后（同权重、后写的赢）。 */
+@media (max-width: 480px) {
+    .EnchantmentCalculatorDiv .calc-material-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-material-grid .calc-field-label {
+        font-size: 12px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-material-grid .calc-input {
+        font-size: 14px;
+        padding: 6px 10px;
+    }
+}
