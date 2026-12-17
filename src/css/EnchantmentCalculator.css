@@ -1406,6 +1406,20 @@ body:has(> .EnchantmentCalculatorDiv) {
         border: none;
     }
 
+    /* ⚠ 「导入公式」/「角色设定」这两个弹窗铺满整屏后，**内容不撑满**：
+       body 是 `flex: 0 1 auto`、页脚也不贴底 ⇒ 内容全挤在上半屏，下面空 300 多 px
+       （用户 2026-12-17 反馈：电脑上模拟手机端时"框偏上、下方大片空白"）。
+       让 body 撑满剩余高度、文本框跟着长高、页脚自然贴到底。 */
+    .EnchantmentCalculatorDiv .calc-import-body {
+        flex: 1 1 auto;
+        min-height: 0;              /* 允许它在 flex 里收缩（否则内容会把 dialog 顶破） */
+    }
+
+    .EnchantmentCalculatorDiv .calc-import-text {
+        flex: 1 1 auto;
+        resize: none;               /* 手机上拖拽改高度没意义，还会把布局顶歪 */
+    }
+
     .EnchantmentCalculatorDiv .calc-picker-items {
         grid-template-columns: 1fr;
     }
