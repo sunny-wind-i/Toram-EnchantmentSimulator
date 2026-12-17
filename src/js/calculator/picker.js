@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    附魔计算器 · 属性选择面板
    --------------------------------------------------------------------------
    参照模拟器那个「选择附魔属性」弹窗的做法（ui/propertySelection.js）：
@@ -53,7 +53,7 @@ export function createPicker({
     const searchWrap = make('div', 'calc-picker-search');
     const searchInput = make('input', 'calc-input calc-picker-search-input');
     searchInput.type = 'search';
-    searchInput.placeholder = kind === 'neg' ? '搜索负属性（名称 / 简称 / 别名）' : '搜索属性（名称 / 简称 / 别名）';
+    searchInput.placeholder = kind === 'neg' ? '搜索负属性（名称 / 简称 / 别名 / 拼音）' : '搜索属性（名称 / 简称 / 别名 / 拼音）';
     searchInput.setAttribute('aria-label', '搜索属性');
     const searchClear = make('button', 'calc-picker-clear', '×');
     searchClear.type = 'button';

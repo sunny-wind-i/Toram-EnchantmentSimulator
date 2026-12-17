@@ -7,6 +7,7 @@
 import { state } from '../app/state.js';
 import EquipmentType from '../modules/EquipmentType.js';
 import { calDoublePotlAttain } from '../modules/PotentialCalculator.js';
+import { pinyinInfo, isSubsequence } from '../modules/PinyinTable.js';
 import { updateDisplay, updateTableHeader } from './table.js';
 import { showMessage } from './dom.js';
 import { saveCurrentEnchantment } from './enchantmentList.js';
@@ -138,7 +139,30 @@ function getRecommendedRetreatProperties() {
     return ids.map(id => state.propertyManager.getProperty(id)).filter(p => p);
 }
 
-// 搜索属性（匹配名称、简称、别名）
+/**
+ * 拼音索引（懒建一次）：属性 id → { fulls: [全拼, 多音字备选…], initials: 首字母 }
+ * 中文全名 + 简称都算（`力量` → liliang / ll；`HP自回` → hpzihui / hpzh）
+ */
+let _pinyinIndex = null;
+function getPinyinIndex() {
+    if (_pinyinIndex) return _pinyinIndex;
+    const map = new Map();
+    for (const prop of state.propertyManager.getAllProperties()) {
+        const sources = [prop.nameChsFull, prop.nameChsAbbr].filter(Boolean);
+        const fulls = [];
+        const initials = [];
+        for (const src of sources) {
+            const info = pinyinInfo(src);
+            fulls.push(...info.fulls);
+            initials.push(info.initials);
+        }
+        map.set(prop.id, { fulls, initials });
+    }
+    _pinyinIndex = map;
+    return map;
+}
+
+// 搜索属性（匹配名称、简称、别名、**拼音**）
 function searchProperties(query) {
     if (!query || query.trim() === '') {
         return state.propertyManager.getAllProperties();
@@ -188,6 +212,33 @@ function searchProperties(query) {
                 props.forEach(prop => matchedIds.add(prop.id));
             }
         });
+    }
+
+    // 3. **拼音**匹配（2026-12-17 新增；规则与附魔计算器的属性搜索一致）
+    //    只有「查询是纯英文字母」时才走这条（中文串没必要），避免误伤原来的搜索行为：
+    //      · liliang / ll      → 力量（全拼 / 首字母 以它开头）
+    //      · liang / wlgj      → 包含（包含全拼或首字母片段）
+    //      · lgj（间断 2+ 字母）→ 首字母的子序列（wlgj → 物攻%）
+    //      · lil / lliang（间断 3+）→ 全拼的子序列
+    if (matchQueries.some(q => /^[a-z]+$/.test(q))) {
+        const index = getPinyinIndex();
+        const latinQueries = matchQueries.filter(q => /^[a-z]+$/.test(q));
+        for (const prop of allProps) {
+            const info = index.get(prop.id);
+            if (!info) continue;
+            for (const q of latinQueries) {
+                let hit = false;
+                for (let k = 0; k < info.fulls.length && !hit; k++) {
+                    const full = info.fulls[k];
+                    const ini = info.initials[Math.min(k, info.initials.length - 1)] || '';
+                    if (full.startsWith(q) || ini.startsWith(q)) hit = true;
+                    else if (full.includes(q) || ini.includes(q)) hit = true;
+                    else if (q.length >= 2 && isSubsequence(q, ini)) hit = true;
+                    else if (q.length >= 3 && isSubsequence(q, full)) hit = true;
+                }
+                if (hit) { matchedIds.add(prop.id); break; }
+            }
+        }
     }
 
     return allProps.filter(prop => matchedIds.has(prop.id));
