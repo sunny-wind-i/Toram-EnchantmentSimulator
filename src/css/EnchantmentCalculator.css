@@ -1837,6 +1837,18 @@ body:has(> .EnchantmentCalculatorDiv) {
         font-size: 14px;
         padding: 6px 10px;
     }
+
+    /* ⚠ 又多了一组「装备参数」（基础装备潜力 / 词条上限，用户 2026-12-17）之后，
+       390×844 上正文会比可视区高出 23px（只有最下面那行空状态文字被截）——
+       把间距收紧一点就正好放下，不用滚动：gap 10→8、padding 上下 14→12、组标题上边距 2→0 */
+    .EnchantmentCalculatorDiv .calc-import-body {
+        gap: 8px;
+        padding: 12px 16px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-material-sub {
+        margin: 0;
+    }
 }
 
 /* ---------------------------- 轻提示 toast ---------------------------- */

@@ -9,6 +9,9 @@
      · 大师级强化技术II（只影响**期望成功率**的显示，不影响潜力/素材 —— 一起在这里配，公式文本才完整）
    默认值取 `modules/GameDefaults.js`（与模拟器一致：40 / 0 / 全 10 / 10）。
    填法用**弹窗**（用户 2026-12-16）：平时不占版面，也不用一排输入框压在上面；值存进 localStorage。
+   ⚠ 2026-12-17（用户）：**「基础装备潜力」「词条上限」也搬进这个弹窗**（调整得少，不该占「初始条件」的版面）。
+     它们是**装备参数不是素材条件** ⇒ 不进 `materialDefaults/normalizeMaterial/materialSummary`，
+     也不走 fill()/read()；main.js 照旧按 id（`calcBasePotential` / `calcMaxAttrs`）读写与存盘。
    ========================================================================== */
 import GameDefaults from '../modules/GameDefaults.js';
 import { make, clear, on, readInt } from './dom.js';
@@ -31,6 +34,14 @@ const UNDERSTANDING_MAX = 10;
  */
 const SMITHING_MAX = 840;
 const MASTER2_MAX = 10;
+/**
+ * 装备那两个参数（用户 2026-12-17：调整得少 ⇒ 一并收进这个弹窗，别在「初始条件」里占版面）：
+ *   · 基础装备潜力 1~255（导出码里占 1 字节，上限同 main.js 的 `BASE_MAX`）
+ *   · 词条上限 1~8
+ * ⚠ id 沿用 `calcBasePotential` / `calcMaxAttrs` —— main.js 全是按 id 取值/存盘，不再关心它在哪个版面。
+ */
+const BASE_POTENTIAL_MAX = 255;
+const MAX_ATTRS_MAX = 8;
 
 /** 默认素材条件（与模拟器 / GameDefaults 一致） */
 export function materialDefaults() {
@@ -103,14 +114,16 @@ export function createMaterialModal({ panel, getValues, onApply }) {
     const body = make('div', 'calc-import-body');
     body.appendChild(make('p', 'calc-hint',
         '素材消耗与铁砧等级、锻冶熟练度、理解技能等级有关（选「素材优先」时才影响排序）；' +
-        '大师级强化技术II 只影响期望成功率的显示。公式文本里也按这里的设定写出素材消耗。'));
+        '大师级强化技术II 只影响期望成功率的显示。公式文本里也按这里的设定写出素材消耗。' +
+        '最下面的「基础装备潜力」与「词条上限」平时很少调整，因此一并放在这里。'));
 
     const inputs = {};
-    /** 建一个输入分组（标题 + 若干输入框）—— 手机上分成两组才好读（原来 9 个框排成一长条） */
+    /** 建一个输入分组（标题 + 若干输入框）—— 手机上分成两组才好读（原来 9 个框排成一长条）
+     *  defs 每项 = `[id, label, min, max, 默认值?]`；默认值可省（素材那 9 个框的值由 fill() 填） */
     const addGroup = (title, defs) => {
         body.appendChild(make('h4', 'calc-material-sub', title));
         const grid = make('div', 'calc-grid calc-material-grid');
-        for (const [id, label, min, max] of defs) {
+        for (const [id, label, min, max, def] of defs) {
             const wrap = make('label', 'calc-field');
             wrap.appendChild(make('span', 'calc-field-label', label));
             const input = make('input', 'calc-input');
@@ -120,6 +133,7 @@ export function createMaterialModal({ panel, getValues, onApply }) {
             input.max = String(max);
             input.step = '1';
             input.inputMode = 'numeric';
+            if (def !== undefined) input.value = String(def);
             wrap.appendChild(input);
             grid.appendChild(wrap);
             inputs[id] = input;
@@ -134,6 +148,12 @@ export function createMaterialModal({ panel, getValues, onApply }) {
     addGroup('理解技能等级', UNDERSTANDING_FIELDS.map(([key, label]) => [
         `calcMatUnd_${key}`, label, 0, UNDERSTANDING_MAX,
     ]));
+    // 装备参数（基础装备潜力 / 词条上限）：**不是素材条件**，只是借这个弹窗放（用户 2026-12-17）。
+    // 它们的值不走下面的 fill()/read()（那是素材条件专用的），main.js 照旧直接按 id 读写 + 存盘。
+    addGroup('装备参数', [
+        ['calcBasePotential', '基础装备潜力', 1, BASE_POTENTIAL_MAX, GameDefaults.BASE_EQUIPMENT_POTENTIAL],
+        ['calcMaxAttrs', '词条上限', 1, MAX_ATTRS_MAX, MAX_ATTRS_MAX],
+    ]);
     const hint = make('p', 'calc-import-hint');
     body.appendChild(hint);
 

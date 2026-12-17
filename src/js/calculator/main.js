@@ -771,8 +771,7 @@ function applyImportedFormula(r) {
             masterEnhancement2Level: r.material.masterEnhancement2Level,
             understandingSkills: r.material.understandingSkills,
         });
-        const matBtn = el('calcMatBtn');
-        if (matBtn) matBtn.title = materialSummary(state.material);
+        // 按钮摘要（含基础装备潜力 / 词条上限）由下面 persistSettings() 里的 refreshMatBtnTitle() 刷新
     }
 
     const posList = el('calcPosList');
@@ -813,6 +812,19 @@ function collectSettings() {
 
 function persistSettings() {
     saveSettings(collectSettings());
+    refreshMatBtnTitle();
+}
+
+/**
+ * 「角色设定」按钮的悬停摘要
+ * ⚠ 弹窗里现在除了素材条件，还放着「基础装备潜力」「词条上限」（用户 2026-12-17）——
+ *   这两个不放正文摘要，但写进 title，免得没人知道它们在弹窗里
+ */
+function refreshMatBtnTitle() {
+    const btn = el('calcMatBtn');
+    if (!btn) return;
+    const base = readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, BASE_MAX);
+    btn.title = `${materialSummary(state.material)} ｜ 基础装备潜力 ${base} ｜ 词条上限 ${getMaxAttrs()}`;
 }
 
 /** 把存下来的设置套回去（读不到的字段一律保持默认值，不报错） */
@@ -987,6 +999,18 @@ export function initializeCalculator() {
     initEquipmentTypes();
     initDefaultValues();
     initStrategies();
+    // 先建「角色设定」弹窗，再套用存下来的设置 ——
+    // ⚠ 顺序要紧：「基础装备潜力」「词条上限」两个输入框现在**建在这个弹窗里**（用户 2026-12-17），
+    //   applySettings 里的 setValue 得先能找到它们，不然刷新后这两个值读不回来
+    state.materialModal = createMaterialModal({
+        panel: el('calcMatModal'),
+        getValues: () => state.material,
+        onApply: (values) => {
+            state.material = normalizeMaterial(values);
+            persistSettings();
+            refreshMatBtnTitle();
+        },
+    });
     // 先套用上次存下来的设置（装备条件 / 策略 / 黑名单 / 模式），再建面板 ——
     // 面板要用到「装备类型 + 策略」去算推荐退潜，顺序反了会先画一遍错的
     const saved = loadSettings();
@@ -1019,23 +1043,12 @@ export function initializeCalculator() {
     // 导出弹窗（方案卡片上的「导出为…」用它）
     state.exportModal = createExportModal({ panel: el('calcExportModal') });
 
-    // 素材条件：弹窗里填（铁砧 / 锻冶 / 6 项理解技能 / 大师级强化技术II），点「完成」才落盘
-    state.materialModal = createMaterialModal({
-        panel: el('calcMatModal'),
-        getValues: () => state.material,
-        onApply: (values) => {
-            state.material = normalizeMaterial(values);
-            persistSettings();
-            // 按钮上的摘要跟着变（让人一眼看出现在的素材条件）
-            const btn = el('calcMatBtn');
-            if (btn) btn.title = materialSummary(state.material);
-        },
-    });
+    // 素材条件弹窗（铁砧 / 锻冶 / 6 项理解技能 / 大师级强化技术II + 装备参数）已在 init 开头建好，
+    // 这里只补按钮的点击与悬停摘要
     on(el('calcMatBtn'), 'click', () => {
         if (state.materialModal) state.materialModal.open();
     });
-    const matBtn = el('calcMatBtn');
-    if (matBtn) matBtn.title = materialSummary(state.material);
+    refreshMatBtnTitle();
 
     on(el('calcRun'), 'click', run);
     on(el('calcCancel'), 'click', () => {

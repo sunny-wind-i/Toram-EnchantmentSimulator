@@ -50,21 +50,14 @@
                         <input class="calc-input" type="number" id="calcPlayerLevel" value="310" min="200" max="310"
                             step="1" inputmode="numeric">
                     </label>
-                    <label class="calc-field">
-                        <span class="calc-field-label">基础装备潜力</span>
-                        <input class="calc-input" type="number" id="calcBasePotential" value="1" min="1" max="255"
-                            step="1" inputmode="numeric">
-                    </label>
                     <label class="calc-field" id="calcP0Field">
                         <span class="calc-field-label">装备初始潜力</span>
                         <input class="calc-input" type="number" id="calcP0" value="100" min="1" max="255" step="1"
                             inputmode="numeric">
                     </label>
-                    <label class="calc-field">
-                        <span class="calc-field-label">词条上限</span>
-                        <input class="calc-input" type="number" id="calcMaxAttrs" value="8" min="1" max="8" step="1"
-                            inputmode="numeric">
-                    </label>
+                    <!-- ⚠「基础装备潜力」「词条上限」已搬进右上角的「角色设定」弹窗（用户 2026-12-17：
+                         这两个需要调整的情况较少，平时不必占版面）—— 输入框由 calculator/materialConditions.js
+                         建在弹窗里，id 不变（`calcBasePotential` / `calcMaxAttrs`），main.js 照旧按 id 取 -->
                 </div>
             </div>
 
