@@ -29,14 +29,16 @@ const CATEGORY_ORDER = ['能力数值', '体力值·魔法值', '攻击力', '�
 
 /**
  * 正属性面板顶部那段「常用」——**只影响排版顺序**（不动求解器、不动搜索排序、不动负属性面板）。
- * 这 6 条与顺序是用户 2026-12-17 指定的：
- *   原属性 · 非原属性 · 对火属性伤害% · 暴击伤害% · 暴击伤害 · 暴击率
+ * 这 8 条与顺序是用户 2026-12-17 指定的：
+ *   原属性 · 非原属性 · 对火属性伤害% · 暴击伤害% · 暴击伤害 · 暴击率 · 物理攻击% · 魔法攻击%
  * （命名对照：原属性 = `OriginalElement`、非原属性 = `OtherElement`、对火属性伤害% = `FireKiller`、
- *   暴击伤害% = `CriticalDmgRate`、暴击伤害 = `CriticalDmg`、暴击率 = `Critical`。
+ *   暴击伤害% = `CriticalDmgRate`、暴击伤害 = `CriticalDmg`、暴击率 = `Critical`、
+ *   物理攻击% = `AtkRate`、魔法攻击% = `MatkRate`（带 % 的是 `*Rate` 那一版，不带的是 `Atk` / `Matk`）。
  *   语料参考（44 条真实玩家目标，见 `deepseek-workspace/notes/taptap-formula-collection.md`）：
  *   暴击伤害 43 · 暴击率 39 · 物攻% 30 · 暴伤% 29 · 对属伤害 14 · 力量% 13 · 敏捷% 8 · 属性觉醒 7 · 攻速% 2）
  */
-const POS_COMMON = ['OriginalElement', 'OtherElement', 'FireKiller', 'CriticalDmgRate', 'CriticalDmg', 'Critical'];
+const POS_COMMON = ['OriginalElement', 'OtherElement', 'FireKiller', 'CriticalDmgRate', 'CriticalDmg', 'Critical',
+    'AtkRate', 'MatkRate'];
 
 export function createPicker({
     panel, kind, getLevel, getEquipmentType, getStrategies, isPicked, isBlocked, onToggle,
