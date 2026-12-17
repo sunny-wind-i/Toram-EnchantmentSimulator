@@ -94,47 +94,131 @@ function setProgress(pct) {
     bar.style.width = `${state.lastPct}%`;
 }
 
-/* ---------------------------- 计算过程（可见的日志） ----------------------------
-   场景② 的「求最小初始潜力」是二分搜索，一次要跑十几秒、中间只报「正在试 P₀=…」太干
-   （用户 2026-12-16 要求把内部计算状态表现出来）。
-   这里把求解器吐出来的事件写成一行行可见的日志：试了哪个 P₀、可行/不可行、区间怎么收窄、
-   自检过没过。场景① 则逐条记「精算第几个候选」。 */
-const TRACE_MAX = 60;                 // 只留最近 60 行，免得一直堆
+/* ---------------------------- 场景② 的「潜力搜索尺」 ----------------------------
+   给玩家看的（用户 2026-12-17）：一条 1~P₀上限 的数轴
+     · **蓝色色带** = 还没排除的「可能是多少」区间 —— 每试一次就平滑地缩窄
+     · 轴上的小点 = 试过的 P₀：绿 = 能做到 100%，红 = 做不到
+     · 最后缩成一个点 + 竖线 = 答案
+   ⚠ 以前这里还有一份「文字日志」+「查看详细过程」开关，用户 2026-12-17 说不需要了 ⇒ 已删掉，
+     现在场景② 只留这把尺子（场景① 本来就只有进度条 + 状态行）。 */
+const ruler = { on: false, p0Max: 0, lo: 1, hi: 0, dots: new Map() };
 
-function resetTrace() {
-    const box = el('calcTrace');
-    if (!box) return;
-    clear(box);
-    box.classList.add('is-hidden');
-}
-
-function addTrace(text, kind) {
-    const box = el('calcTrace');
-    if (!box) return;
-    const line = make('div', `calc-trace-line${kind ? ` is-${kind}` : ''}`, text);
-    box.appendChild(line);
-    box.classList.remove('is-hidden');
-    while (box.children.length > TRACE_MAX) box.removeChild(box.firstChild);
-    box.scrollTop = box.scrollHeight;
-}
-
-/** 场景② 求解器的事件 → 日志行 */
+/** 场景② 求解器的事件 → 搜索尺（只在画尺子，不再写文字日志） */
 function traceScene2Event(ev) {
     if (!ev || !ev.type) return;
     if (ev.type === 'probe-start') {
-        addTrace(`正在试 P₀=${ev.p0}…`);
+        setRulerNote(`正在试 P₀=${ev.p0}…`);
     } else if (ev.type === 'probe') {
-        if (ev.via === 'necessary') addTrace(`P₀=${ev.p0} ✗ 不可行（必要条件已判死，不用精算）`, 'bad');
-        else if (ev.via === 'cache') addTrace(`P₀=${ev.p0} ${ev.ok ? '✓ 可行' : '✗ 不可行'}（复用已找到的负属性）`, ev.ok ? 'ok' : 'bad');
-        else addTrace(`P₀=${ev.p0} ${ev.ok ? `✓ 可行（单条 ${ev.R}% / ${ev.N} 步）` : '✗ 不可行'}`, ev.ok ? 'ok' : 'bad');
+        rulerProbe(ev.p0, ev.ok, ev);
     } else if (ev.type === 'bracket') {
-        addTrace(`二分区间 [${ev.lo}, ${ev.hi}] → 取中 ${ev.mid}`);
+        setRulerNote(`正在试 P₀=${ev.mid}…`);
     } else if (ev.type === 'selfcheck-start') {
-        addTrace(`自检：复核 P₀=${ev.p0} 是否真的做不到 100%（候选放宽到 ${ev.topK} 个）`);
+        setRulerNote(`自检：复核 P₀=${ev.p0} 是否真的做不到 100%…`);
     } else if (ev.type === 'selfcheck') {
-        addTrace(ev.ok ? `自检 P₀=${ev.p0} 通过` : `自检 P₀=${ev.p0} 未通过：其实可行`, ev.ok ? 'ok' : 'bad');
+        if (ev.ok) setRulerNote(`自检通过：P₀=${ev.p0} 确实做不到 100%`);
+        else rulerProbe(ev.p0, true, { via: 'selfcheck', R: null, N: null });    // 自检发现它其实可行 → 上界收到这里
     } else if (ev.type === 'restart') {
-        addTrace(`改用更宽的候选集重搜（第 ${(ev.round || 0) + 1} 轮）`);
+        setRulerNote('改用更宽的候选集重新搜索…');
+    }
+}
+
+function rulerPct(p0) {
+    const span = Math.max(1, ruler.p0Max - 1);
+    return Math.max(0, Math.min(100, ((p0 - 1) / span) * 100));
+}
+
+function setRulerNote(text) {
+    const note = el('calcRulerNote');
+    if (note) note.textContent = text || '';
+}
+
+/** 按当前 [lo, hi] 画色带与区间文字 */
+function paintRuler() {
+    const band = el('calcRulerBand');
+    if (!band || !ruler.on) return;
+    const left = rulerPct(ruler.lo);
+    const right = rulerPct(ruler.hi);
+    band.style.left = `${left}%`;
+    band.style.width = `${Math.max(0.6, right - left)}%`;
+    const range = el('calcRulerRange');
+    if (range) range.textContent = ruler.lo >= ruler.hi ? `就是 ${ruler.lo}` : `可能是 ${ruler.lo} ~ ${ruler.hi}`;
+}
+
+/** 在轴上打一个「试过的点」（同一个 P₀ 只留一个点，重试就改颜色） */
+function rulerDot(p0, ok) {
+    const track = el('calcRulerTrack');
+    if (!track || !ruler.on) return;
+    const key = String(p0);
+    let dot = ruler.dots.get(key);
+    if (!dot) {
+        dot = make('span', 'calc-ruler-dot');
+        dot.style.left = `${rulerPct(p0)}%`;
+        track.appendChild(dot);
+        ruler.dots.set(key, dot);
+    }
+    dot.className = `calc-ruler-dot ${ok ? 'is-ok' : 'is-bad'}`;
+    dot.title = `P₀=${p0}：${ok ? '能做到 100%' : '做不到 100%'}`;
+}
+
+/** 一次探测的结果 → 收窄区间 + 打点 + 更新说明 */
+function rulerProbe(p0, ok, ev) {
+    if (!ruler.on) return;
+    rulerDot(p0, ok);
+    if (ok) ruler.hi = Math.min(ruler.hi, p0);
+    else ruler.lo = Math.max(ruler.lo, p0 + 1);
+    paintRuler();
+    const span = ruler.lo >= ruler.hi ? `就是 ${ruler.lo}` : `范围收到 ${ruler.lo} ~ ${ruler.hi}`;
+    if (ok && ev && ev.R) setRulerNote(`试 P₀=${p0}：能做到 100%（单条 ${ev.R}% / ${ev.N} 步）→ ${span}`);
+    else if (ok) setRulerNote(`试 P₀=${p0}：能做到 100% → ${span}`);
+    else if (ev && ev.via === 'necessary') setRulerNote(`试 P₀=${p0}：不可能做到 100%（条件不够）→ ${span}`);
+    else setRulerNote(`试 P₀=${p0}：做不到 100% → ${span}`);
+}
+
+/** 开跑时清空搜索尺（场景② 才显示） */
+function resetRuler() {
+    ruler.on = false; ruler.lo = 1; ruler.hi = 0; ruler.p0Max = 0;
+    ruler.dots.clear();
+    const box = el('calcRuler');
+    if (box) box.classList.add('is-hidden');
+    const track = el('calcRulerTrack');
+    if (track) for (const d of [...track.querySelectorAll('.calc-ruler-dot, .calc-ruler-pin')]) track.removeChild(d);
+}
+
+/** 场景② 开跑：铺好搜索尺（数轴刻度 + 整段色带） */
+function showRuler() {
+    const box = el('calcRuler');
+    if (!box) return;
+    ruler.on = true; ruler.p0Max = P0_MAX; ruler.lo = 1; ruler.hi = P0_MAX;
+    box.classList.remove('is-hidden');
+    const scale = el('calcRulerScale');
+    if (scale) {
+        clear(scale);
+        for (const v of [1, 50, 100, 150, P0_MAX]) {
+            const tick = make('span', 'calc-ruler-tick', String(v));
+            tick.style.left = `${rulerPct(v)}%`;
+            scale.appendChild(tick);
+        }
+    }
+    paintRuler();
+    setRulerNote('正在摸索：先试上限，再二分逼近…');
+}
+
+/** 场景② 跑完：把答案钉在轴上 */
+function finishRuler(result) {
+    if (!ruler.on) return;
+    const track = el('calcRulerTrack');
+    if (result && result.ok) {
+        ruler.lo = result.minP0; ruler.hi = result.minP0;
+        rulerDot(result.minP0, true);
+        if (track && !track.querySelector('.calc-ruler-pin')) {
+            const pin = make('span', 'calc-ruler-pin');
+            pin.style.left = `${rulerPct(result.minP0)}%`;
+            track.appendChild(pin);
+        }
+        paintRuler();
+        setRulerNote(`最小初始潜力 = ${result.minP0}${result.res ? `（${result.res.N} 步稳附）` : ''}`);
+    } else {
+        setRulerNote((result && result.note) || '没有找到可行方案');
     }
 }
 
@@ -801,22 +885,16 @@ async function run() {
     const body = el('calcResultBody');
     if (body) clear(body);
     if (panel) panel.classList.add('is-hidden');
-    resetTrace();
+    resetRuler();
     const t0 = Date.now();
 
     const yieldFn = async () => {
         if (token.cancelled) throw new Cancelled();
         await yieldToBrowser();
     };
-    let lastLogged = -1;
     const onProgress = (done, total, phase) => {
         if (total > 0) setProgress((done / total) * 100);
         setStatus(progressText(done, total, phase), false);
-        // 场景① 的「精算第几个候选」也写进日志（每个候选一行，最多十几行）
-        if (state.mode === 'scene1' && total > 0 && done > lastLogged) {
-            lastLogged = done;
-            addTrace(`精算候选 ${done}/${total}`);
-        }
     };
 
     const ctx = { cond: input.cond, p0Max: P0_MAX };
@@ -853,6 +931,7 @@ async function run() {
                 // 场景2 只反推最小初始潜力，**不按素材排序**（素材条件还是要给：结果显示/方案文本要用）
                 material: { ...input.material, materialOn: false },
             });
+            showRuler();                  // 场景② 才铺「潜力搜索尺」（数轴 + 缩窄色带 + 探针点）
             const result = await runScene2({
                 target: input.target,
                 cfgBase,
@@ -860,11 +939,11 @@ async function run() {
                 maxAttrs: input.maxAttrs,
                 yieldFn,
                 onProgress,
-                onLog: traceScene2Event,      // 二分探针、区间收窄、自检 → 一行行写进「计算过程」
+                onLog: traceScene2Event,      // 二分探针、区间收窄、自检 → 一行行写进「详细过程」
             });
             mountResult(panel, body, renderScene2Result(result, ctx));
+            finishRuler(result);          // 把答案钉在数轴上
             revealResult(panel);
-            if (result.ok) addTrace(`搜索完成：最小 P₀ = ${result.minP0}`, 'ok');
             setStatus(result.ok ? `计算完成（${((Date.now() - t0) / 1000).toFixed(1)} s）` : (result.note || '未找到答案'), !result.ok);
         }
         setProgress(100);

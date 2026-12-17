@@ -1425,33 +1425,153 @@ body:has(> .EnchantmentCalculatorDiv) {
     }
 }
 
-/* ---------------------------- 计算过程（可见日志） ---------------------------- */
-/* 场景② 的二分搜索一次十几秒，光报「正在试 P₀=…」太干 → 把探针/区间/自检逐行写出来 */
-.EnchantmentCalculatorDiv .calc-trace {
-    margin-top: 10px;
-    padding: 8px 10px;
-    max-height: 172px;
-    overflow-y: auto;
+/* ---------------------------- 场景②「潜力搜索尺」 ---------------------------- */
+/* 给玩家看的：数轴上一条色带 = 「还没排除的可能区间」，每试一次就平滑缩窄；
+   试过的 P₀ 打成小点（绿=能做到 100%，红=做不到），最后缩成一个点 + 竖线 = 答案。 */
+.EnchantmentCalculatorDiv .calc-ruler {
+    margin-top: 12px;
+    padding: 12px 14px 10px;
     background-color: var(--es-surface-2);
     border: 1px solid var(--es-border);
     border-radius: var(--es-radius);
-    font-family: var(--es-font-mono);
-    font-size: 12px;
-    line-height: 1.8;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-title {
+    font-size: 13px;
+    font-weight: 600;
     color: var(--es-text-2);
 }
 
-.EnchantmentCalculatorDiv .calc-trace-line {
-    white-space: pre-wrap;
-    word-break: break-word;
+.EnchantmentCalculatorDiv .calc-ruler-range {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--es-primary-text);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .3px;
 }
 
-.EnchantmentCalculatorDiv .calc-trace-line.is-ok {
-    color: var(--es-success);
+.EnchantmentCalculatorDiv .calc-ruler-track {
+    position: relative;
+    height: 26px;
+    margin: 12px 0 6px;
+    border-radius: 13px;
+    background-color: #e4ebf4;
+    box-shadow: inset 0 0 0 1px var(--es-border-strong);
+    overflow: visible;
 }
 
-.EnchantmentCalculatorDiv .calc-trace-line.is-bad {
-    color: var(--es-warn);
+/* 待定区间（「可能是多少」）—— 变化时平滑收窄 */
+.EnchantmentCalculatorDiv .calc-ruler-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    border-radius: 13px;
+    background: linear-gradient(90deg, #8db8dc, #4a7aa4);
+    box-shadow: 0 1px 3px rgba(55, 69, 90, .18);
+    transition: left .45s ease, width .45s ease;
+}
+
+/* 试过的点 */
+.EnchantmentCalculatorDiv .calc-ruler-dot {
+    position: absolute;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #fff;
+    transition: left .3s ease;
+    z-index: 2;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-dot.is-ok {
+    background-color: #3f7f5c;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-dot.is-bad {
+    background-color: #b06a70;
+}
+
+/* 答案钉：一根竖线穿过数轴 */
+.EnchantmentCalculatorDiv .calc-ruler-pin {
+    position: absolute;
+    top: -7px;
+    bottom: -7px;
+    width: 3px;
+    margin-left: -1.5px;
+    border-radius: 2px;
+    background-color: var(--es-primary-text);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
+    z-index: 3;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-scale {
+    position: relative;
+    height: 16px;
+    font-size: 11px;
+    color: var(--es-text-3);
+    font-variant-numeric: tabular-nums;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-tick {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-tick:first-child {
+    transform: none;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-tick:last-child {
+    transform: translateX(-100%);
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-legend {
+    display: flex;
+    gap: 14px;
+    margin: 2px 0 0;
+    font-size: 11.5px;
+    color: var(--es-text-3);
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-keydot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-keydot.is-ok {
+    background-color: #3f7f5c;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-keydot.is-bad {
+    background-color: #b06a70;
+}
+
+.EnchantmentCalculatorDiv .calc-ruler-note {
+    margin: 6px 0 0;
+    min-height: 1.2em;
+    font-size: 12.5px;
+    color: var(--es-text-2);
+    font-variant-numeric: tabular-nums;
 }
 
 /* ---------------------------- 「角色设定」弹窗 ---------------------------- */
