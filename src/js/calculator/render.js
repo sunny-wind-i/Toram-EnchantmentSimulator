@@ -64,7 +64,14 @@ function planCard({ res, negatives, rank, isBest, ctx }) {
     const card = make('div', isBest ? 'calc-card is-best' : 'calc-card');
 
     const head = make('div', 'calc-card-head');
-    if (rank !== undefined && rank !== null) head.appendChild(make('span', 'calc-card-rank', `#${rank}`));
+    // 名次徽章：最优那一张写「最优」（实心主色、大一号），其余仍是「#2 / #3…」的淡色款
+    // —— 用户 2026-12-17：原来 #1 和 #2 的徽章一模一样，加上最优卡默认展开步骤、很高很空，
+    //    第一眼容易越过 #1 去看紧凑的 #2。层级要靠「徽章 + 左侧色条 + 底色 + 大号成功率」一起立起来。
+    if (rank !== undefined && rank !== null) {
+        head.appendChild(isBest
+            ? make('span', 'calc-card-rank is-best', '最优')
+            : make('span', 'calc-card-rank', `#${rank}`));
+    }
     const rateCls = res.R >= 100 ? 'calc-card-rate is-ok' : 'calc-card-rate is-low';
     // 措辞跟模拟器一致：单条成功率（不是"单项"）
     head.appendChild(make('span', rateCls, `单条成功率 ${rateText(res.R)}`));
@@ -166,6 +173,9 @@ export function renderScene1Result(result, ctx) {
     frag.appendChild(summary);
 
     list.forEach((cand, i) => {
+        // 最优那张卡片之后插一行小标题，把「答案」和「其余候选」在版面上分开
+        // （不然 10 张卡片长得一样、一路排下去，看不出哪张是推荐的那套）
+        if (i === 1) frag.appendChild(make('p', 'calc-cand-title', `其他候选方案（${list.length - 1} 套）`));
         frag.appendChild(planCard({
             res: cand.res,
             negatives: cand.negatives,

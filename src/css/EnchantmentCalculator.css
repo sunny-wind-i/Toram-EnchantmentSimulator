@@ -1168,9 +1168,13 @@ body:has(> .EnchantmentCalculatorDiv) {
     transition: border-color .15s ease, box-shadow .15s ease;
 }
 
+/* 最优卡：左侧 4px 主色条 + 淡蓝底 + 真阴影（原来的 --es-shadow 几乎看不见，
+   边框又只比普通卡深一点点 ⇒ 用户 2026-12-17 反馈「第一眼容易越过 #1 去看 #2」） */
 .EnchantmentCalculatorDiv .calc-card.is-best {
     border-color: var(--es-primary-border);
-    box-shadow: var(--es-shadow);
+    border-left: 4px solid var(--es-primary);
+    background-color: #f7fbff;
+    box-shadow: 0 2px 6px rgba(55, 69, 90, .06), 0 10px 26px rgba(55, 69, 90, .10);
 }
 
 .EnchantmentCalculatorDiv .calc-card-head {
@@ -1181,13 +1185,26 @@ body:has(> .EnchantmentCalculatorDiv) {
     margin-bottom: 8px;
 }
 
+/* 名次徽章：候选（#2 / #3…）是淡色款，别去抢最优卡的注意力
+   （文字用 --es-text-2 而不是 --es-text-3：后者配 --es-surface-3 底色只有 4.41:1，不到 4.5） */
 .EnchantmentCalculatorDiv .calc-card-rank {
     font-size: 12px;
     font-weight: 700;
-    color: #fff;
-    background-color: var(--es-primary);
+    color: var(--es-text-2);
+    background-color: var(--es-surface-3);
+    border: 1px solid var(--es-border-strong);
     border-radius: var(--es-radius-sm);
     padding: 2px 9px;
+}
+
+/* 最优卡：实心主色 + 大一号 */
+.EnchantmentCalculatorDiv .calc-card-rank.is-best {
+    font-size: 13px;
+    color: #fff;
+    background-color: var(--es-primary);
+    border-color: var(--es-primary);
+    padding: 3px 12px;
+    letter-spacing: .5px;
 }
 
 .EnchantmentCalculatorDiv .calc-card-rate {
@@ -1203,6 +1220,21 @@ body:has(> .EnchantmentCalculatorDiv) {
 
 .EnchantmentCalculatorDiv .calc-card-rate.is-low {
     color: var(--es-warn);
+}
+
+/* 最优卡的成功率再大一号（17 → 20px）：和候选卡一眼分得开 */
+.EnchantmentCalculatorDiv .calc-card.is-best .calc-card-rate {
+    font-size: 20px;
+}
+
+/* 最优卡与其余候选之间的小标题（把「答案」和「备选」在版面上切开） */
+.EnchantmentCalculatorDiv .calc-cand-title {
+    margin: 18px 0 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--es-border-strong);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--es-text-3);
 }
 
 .EnchantmentCalculatorDiv .calc-card-meta {
