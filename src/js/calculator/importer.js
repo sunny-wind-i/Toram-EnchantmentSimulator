@@ -6,7 +6,7 @@
    「导入」完全一致：
      ① 模拟器导出代码（原本格式，`exportCustomData` 出来的那串）
      ② 布偶的魔法书（cyteria）JSON
-     ③ 附魔公式文本（模拟器「复制结果」/ 计算器「复制方案文本」/ 玩家手写）
+     ③ 附魔公式文本（模拟器「复制结果」/ 计算器「复制公式」/ 玩家手写）
    ⚠ 2026-12-16 解耦（用户要求）：一开始是直接 import `ui/importExport.js`，那样会把 `ui/` 那整套
      渲染/界面模块（table / propertySelection / basicInfo / enchantmentList / dom / app-state）也打进
      计算器的包（89 KiB → 1.22 MiB）。抽成 modules 里的纯解析器之后，计算器只要「后台数据结构」

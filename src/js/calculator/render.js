@@ -37,14 +37,15 @@ function planBlock(res, expanded) {
     return box;
 }
 
-/** 复制按钮（复制成功后按钮文字短暂变成「已复制」） */
+/** 复制按钮（复制成功后按钮文字短暂变成「已复制」，1.5 秒后变回来） */
 function copyButton(text, label) {
-    const btn = make('button', 'calc-mini-btn', label || '复制方案文本');
+    const name = label || '复制公式';
+    const btn = make('button', 'calc-mini-btn', name);
     btn.type = 'button';
     btn.addEventListener('click', () => {
         copyTextToClipboard(text).then((ok) => {
             btn.textContent = ok ? '已复制 ✓' : '复制失败';
-            setTimeout(() => { btn.textContent = label || '复制方案文本'; }, 1500);
+            setTimeout(() => { btn.textContent = name; }, 1500);
         });
     });
     return btn;
@@ -99,14 +100,14 @@ function planCard({ res, negatives, rank, isBest, ctx }) {
         toggle.textContent = hidden ? '查看步骤' : '收起步骤';
     });
     actions.appendChild(toggle);
-    // 「复制公式」（用户 2026-12-17：按钮文案换成"复制公式"+ 复制图标，比"复制方案文本"直白）
+    // 「复制公式」（用户 2026-12-17：比「复制方案文本」直白；**不带图标**，省点横向空间）
     actions.appendChild(copyButton(buildFormulaText({
         equipmentLabel: ctx.cond.equipmentLabel,
         P0: ctx.cond.P0,
         basePotential: ctx.cond.basePotential,
         res,
         material: ctx.cond.material,
-    }), '📋 复制公式'));
+    }), '复制公式'));
     // 「导出为…」：和模拟器的「导出」一致 —— ① 复制模拟器导出代码 ② 下载布偶的魔法书格式
     const exportBtn = make('button', 'calc-mini-btn', '导出为…');
     exportBtn.type = 'button';
