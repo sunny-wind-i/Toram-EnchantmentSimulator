@@ -1806,3 +1806,43 @@ body:has(> .EnchantmentCalculatorDiv) {
         padding: 6px 10px;
     }
 }
+
+/* ---------------------------- 轻提示 toast ---------------------------- */
+/* 动作完成后的反馈（如「导入成功：…」）—— 弹窗关掉之后还能看到一眼，几秒后自己消失。
+   位置/行为照模拟器的 .es-toast（顶部居中、淡入淡出、同一时刻只留一条），配色用本页的深钢蓝。
+   ⚠ 元素挂在 .EnchantmentCalculatorDiv 里（同各弹窗），所以选择器带前缀、不污染 wiki 页面。 */
+.EnchantmentCalculatorDiv .calc-toast {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    /* 弹窗是 9999，提示要比它高（提示有可能和弹窗同时在场） */
+    z-index: 10000;
+    /* ⚠ 必须显式 `width: max-content`：`left:50%` 的固定定位元素「可用宽度」只剩右半屏（=50vw），
+       长消息会被挤成又窄又高的药丸（实测 390 宽下 195px 宽、4 行）。max-content + max-width 才是
+       「一行能放下就一行，放不下才按 max-width 折行」。 */
+    width: max-content;
+    max-width: 76vw;
+    padding: 10px 18px;
+    font-family: var(--es-font);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+    text-align: center;
+    color: #fff;
+    background-color: rgba(39, 73, 107, .95);
+    border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(16, 28, 44, .28);
+    opacity: 0;
+    transition: opacity .25s ease;
+    pointer-events: none;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+    .EnchantmentCalculatorDiv .calc-toast {
+        max-width: 86vw;
+        padding: 9px 16px;
+        font-size: 13px;
+    }
+}

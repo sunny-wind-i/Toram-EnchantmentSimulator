@@ -20,7 +20,7 @@ import PropertyManager from '../modules/PropertyManager.js';
 import EquipmentType from '../modules/EquipmentType.js';
 import { parseImportText } from '../modules/EnchantImportParser.js';
 import { PM, attrNumToActualNum } from '../solver/enchantModel.js';
-import { make, clear } from './dom.js';
+import { make, clear, showToast } from './dom.js';
 
 /** 三种格式的中文名（提示用） */
 const METHOD_NAME = {
@@ -206,14 +206,12 @@ export function createImportModal({ panel, onApply }) {
     const doApply = () => {
         const r = parseFormula(textarea.value);
         if (!r.ok) { setHint(r.error, 'bad'); return; }
+        // 成功就关窗 → 窗里那行提示用户根本看不到，所以结果用**轻提示**说（同模拟器：导入成功会弹一条，几秒后消失）
         const warn = (r.warnings || []).slice();
-        if (warn.length) {
-            setHint(`已填入（按${r.methodName}识别），有提醒：${warn.join('；')}`, 'ok');
-        } else {
-            setHint(`已填入（按${r.methodName}识别）：${r.steps} 步 ｜ ${r.pos.length} 条正属性 ｜ ${r.neg.length} 条负属性`, 'ok');
-        }
+        const summary = `${r.steps} 步 ｜ ${r.pos.length} 条正属性 ｜ ${r.neg.length} 条负属性`;
         onApply(r);
         close();
+        showToast(`导入成功（${r.methodName}）：${summary}` + (warn.length ? `（注意：${warn.join('；')}）` : ''));
     };
 
     closeBtn.addEventListener('click', close);
