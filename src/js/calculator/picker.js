@@ -4,6 +4,8 @@
    参照模拟器那个「选择附魔属性」弹窗的做法（ui/propertySelection.js）：
      · 搜索框（全名 / 简称 / 英文名 / 常用别名，支持带 % 输入）
      · 按类别分组（类别顺序与模拟器一致），类别头吸顶、带条数
+     · **正属性面板最上面多一段「常用」**（暴击率打头，顺序见 `POS_COMMON` 的说明）：玩家最常当目标的那几条，
+       不用翻到第 8 个类别里去找；它只是同一批属性的置顶副本，下面各分类里照样有，选中状态两处同步
      · 每个属性一项：全名 + 简称 + % + 该等级能填到的上限/下限
      · **推荐退潜**（只有负属性面板有）：能退潜的那批里，程序自动挑负属性时真正会选的那些。
        直接用求解器自己的候选池 `negativePool` 算（＝当前勾的退潜策略 + 该装备类型 + 该等级下
@@ -24,6 +26,15 @@ import { searchProperties } from './search.js';   // 中文名/简称/英文名/
 const ELEMENT_ADDITION = 'ENCHANT_TYPE_10';
 const CATEGORY_ORDER = ['能力数值', '体力值·魔法值', '攻击力', '防御力', '命中', '回避',
     '速度', '暴击', '属性', '特殊强化', '属性觉醒'];
+
+/**
+ * 正属性面板顶部那段「常用」——**只影响排版顺序**（不动求解器、不动搜索排序、不动负属性面板）。
+ * 顺序依据：44 条真实玩家目标（`deepseek-workspace/notes/taptap-formula-collection.md`）里各属性的出现次数
+ *   暴击伤害 43 · 暴击率 39 · 物攻% 30 · 暴伤% 29 · 力量% 13 · 敏捷% 8 · 攻速% 2
+ * （语料里还有对属伤害 14 与属性觉醒 7，那两条随要打的怪变，不适合当「常用」）
+ * ⚠ 暴击率（`Critical`）按用户 2026-12-17 的要求**排在第一位**（它和暴击伤害在语料里几乎并列最高）。
+ */
+const POS_COMMON = ['Critical', 'CriticalDmg', 'CriticalDmgRate', 'AtkRate', 'StrRate', 'AgiRate', 'AspdRate'];
 
 export function createPicker({
     panel, kind, getLevel, getEquipmentType, getStrategies, isPicked, isBlocked, onToggle,
@@ -189,19 +200,29 @@ export function createPicker({
             return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
         });
 
-        for (const cat of cats) {
-            const section = make('section', 'calc-picker-cat');
+        /** 一个类别（类别头 + 格子）：`list` 的顺序原样保留，调用方决定要不要排序 */
+        const section = (name, list) => {
+            const box = make('section', 'calc-picker-cat');
             const header = make('header', 'calc-picker-cat-header');
-            header.appendChild(make('span', 'calc-picker-cat-name', cat));
-            header.appendChild(make('span', 'calc-picker-cat-count', groups.get(cat).length));
-            section.appendChild(header);
+            header.appendChild(make('span', 'calc-picker-cat-name', name));
+            header.appendChild(make('span', 'calc-picker-cat-count', list.length));
+            box.appendChild(header);
 
             const items = make('div', 'calc-picker-items');
-            for (const id of groups.get(cat).sort((a, b) => PM[a].idx - PM[b].idx)) {
-                items.appendChild(renderItem(id, level));
-            }
-            section.appendChild(items);
-            listBox.appendChild(section);
+            for (const id of list) items.appendChild(renderItem(id, level));
+            box.appendChild(items);
+            listBox.appendChild(box);
+        };
+
+        // 正属性面板：**先铺一段「常用」**（暴击率 / 暴击伤害 / …，用户 2026-12-17 要求常用属性排最前面）。
+        // 搜索时不铺：那会儿列什么由搜索词决定，再顶一段「常用」只会让命中项重复出现。
+        if (kind === 'pos' && !searching) {
+            const common = POS_COMMON.filter(id => ids.indexOf(id) >= 0);
+            if (common.length) section('常用', common);
+        }
+
+        for (const cat of cats) {
+            section(cat, groups.get(cat).sort((a, b) => PM[a].idx - PM[b].idx));
         }
 
         // 重建完把滚动位置放回去（勾选/取消勾选不该让人从头翻）
