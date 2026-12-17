@@ -1890,3 +1890,16 @@ body:has(> .EnchantmentCalculatorDiv) {
         font-size: 13px;
     }
 }
+
+/* ---------------------------- wiki 环境修正 ---------------------------- */
+/* 隐藏 BWIKI 自动挂出来的评论区（容器 `#flowthread`：里面是「评论」标题 + 回复框 + 提交按钮）。
+   为什么：它会挂在页面底部、压在内容下方甚至遮挡界面（用户 2026-12-17 在模拟器页确认过，方案 A 有效）。
+   做法照 wiki 另一页「可使用物品」（`MediaWiki:M/useitems/index.css` 那条
+   `#headBox,.nav-head,…,#flowthread,.footer-box{display:none!important}`），但**只隐藏评论区**，
+   不动 `#content` 等（否则本页自己的内容也会消失）。
+   ⚠ 选择器刻意**不带** `.EnchantmentCalculatorDiv` 前缀：评论区在计算器容器之外，带前缀命不中；
+     `#flowthread` 是 BWIKI 固定的 id，本地 dev / 独立 HTML 里没有这个元素 ⇒ 规则天然不生效，零副作用。
+   ⚠ 这份 CSS 只挂在计算器那一页（`MediaWiki:EnchantmentCalculator.css`），所以别的页面不受影响。 */
+#flowthread {
+    display: none !important;
+}
