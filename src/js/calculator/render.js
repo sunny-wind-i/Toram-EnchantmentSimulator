@@ -116,7 +116,8 @@ function planCard({ res, negatives, rank, isBest, ctx }) {
         material: ctx.cond.material,
     }), '复制公式'));
     // 「导出为…」：和模拟器的「导出」一致 —— ① 复制模拟器导出代码 ② 下载布偶的魔法书格式
-    const exportBtn = make('button', 'calc-mini-btn', '导出为…');
+    // 2026-12-18 ：将导出为..变为导出，节省点空间
+    const exportBtn = make('button', 'calc-mini-btn', '导出');
     exportBtn.type = 'button';
     exportBtn.title = '导出为模拟器代码 / 布偶的魔法书格式';
     exportBtn.addEventListener('click', () => {
