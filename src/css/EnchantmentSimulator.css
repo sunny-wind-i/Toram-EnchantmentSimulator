@@ -4486,3 +4486,20 @@ body {
         padding-right: 4px;
     }
 }
+
+/* ==========================================================================
+   20. wiki 环境修正：隐藏 BWIKI 自动挂出来的评论区（#flowthread）
+   --------------------------------------------------------------------------
+   为什么：wiki 页面上除了我们的内容，页面底部还会被 BWIKI 自动挂出评论区
+   （容器 `#flowthread`，里面有 `h3.comments-title`「评论」+ `div.comment-replybox` 回复框 + 提交按钮），
+   会压在模拟器下方、遮挡 UI（用户 2026-12-17 反馈）。
+   做法照 wiki 另一页「可使用物品」的既有处理（`MediaWiki:M/useitems/index.css` 里那条
+   `#headBox,.nav-head,…,#flowthread,.footer-box{display:none!important}`），
+   但**只隐藏评论区** —— 他们那页是全屏应用所以连 `#content` 一起藏了，我们不能照抄，否则自己的内容也没了。
+   ⚠ 选择器刻意**不带** `.EnchantmentSimulatorDiv` 前缀：评论区在模拟器容器之外，带前缀就命不中；
+     `#flowthread` 是 BWIKI 固定的 id，本地 dev / 独立 HTML 里没有这个元素 ⇒ 规则天然不生效，零副作用。
+   ⚠ 这份 CSS 只挂在模拟器那一页（`MediaWiki:EnchantmentSimulator.css`），所以别的页面不受影响。
+   ========================================================================== */
+#flowthread {
+    display: none !important;
+}
