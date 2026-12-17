@@ -124,7 +124,18 @@ export function updateResultDisplay() {
     if (totalMaterialCosts.cloth > 0) resultText += `｜布料${totalMaterialCosts.cloth}`;
     if (totalMaterialCosts.medicine > 0) resultText += `｜药品${totalMaterialCosts.medicine}`;
     if (totalMaterialCosts.mana > 0) resultText += `｜魔素${totalMaterialCosts.mana}`;
-    resultText += '\n\n';
+    resultText += '\n';
+
+    // 步骤数（用户 2026-12-17：紧跟在「素材消耗」下面、空行上面）
+    //   口径 = **原子步骤数**：有效 + 未被忽略 + 确实有变化。
+    //   ⚠ 它和下面显示的"行号"不一定相等 —— 连续相同的步骤会被聚合成一行「分次附」，
+    //     那 1 行其实做了 N 次附魔（玩家真正要操作的次数 = 这里的步骤数）。
+    const stepCount = state.enchantRecord.enchantmentSteps.filter(
+        step => step.isValid && !step.isIgnored && step.enchantments
+            && step.enchantments.some(enchant => enchant.value !== 0)
+    ).length;
+    resultText += `步骤数｜${stepCount}\n`;
+    resultText += '\n';
 
     // 附魔步骤
     let validStepIndex = 1;

@@ -160,9 +160,9 @@ export function buildFormulaText({ equipmentLabel, P0, basePotential, res, mater
     lines.push(`初始潜力｜${P0}`);
     if (Number(basePotential) !== 1) lines.push(`基础潜力｜${basePotential}`);
 
-    // ── 素材条件 + 素材消耗（与模拟器结果区 ui/result.js 同一套写法） ──
+    // ── 素材条件 + 素材消耗 + 步骤数（与模拟器结果区 ui/result.js 同一套写法） ──
     //   锻冶熟练度：≠ 0 才写；铁砧技能总等级：一直写；理解素材：只写非 0 的；
-    //   大师级强化技术II：≠ 10 才写；素材消耗：只写用到的素材。
+    //   大师级强化技术II：≠ 10 才写；素材消耗：只写用到的素材；步骤数：一直写。
     const mat = material || null;
     let planMat = null;
     if (mat) {
@@ -184,8 +184,14 @@ export function buildFormulaText({ equipmentLabel, P0, basePotential, res, mater
             if (planMat.byMaterial[k] > 0) matLine += `｜${name}${planMat.byMaterial[k]}`;
         }
         lines.push(matLine);
-        lines.push('');
     }
+    // 步骤数（用户 2026-12-17：紧跟在「素材消耗」下面、空行上面；与模拟器结果区同一行写法）
+    //   口径 = **原子步骤数**（`res.N` / plan 长度）= 玩家实际要操作的次数；
+    //   ⚠ 它和下面显示的"行号"不一定相等 —— 连续相同的步骤会聚合成一行「分次附」。
+    const stepCount = (res && Array.isArray(res.plan)) ? res.plan.length
+        : (res && Number.isFinite(res.N) ? res.N : 0);
+    lines.push(`步骤数｜${stepCount}`);
+    lines.push('');
 
     lines.push(...stepLines);
     lines.push('');
