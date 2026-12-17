@@ -121,6 +121,8 @@ function planCard({ res, negatives, rank, isBest, ctx }) {
             basePotential: ctx.cond.basePotential,
             material: ctx.cond.material,
             plan: res.plan,
+            steps: res.N,           // 页脚摘要用
+            rate: res.R,
         });
     });
     actions.appendChild(exportBtn);

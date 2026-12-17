@@ -29,6 +29,20 @@ const ELEMENTS = [
  */
 export function buildExportRecord({ equipmentLabel, playerLevel, P0, basePotential, material, plan }) {
     const m = material || {};
+    // ⚠ **必须带上「已选属性列表」**（`selectedProperties`）：
+    //   `exportCustomData()` 里每个步骤的属性是**记成「在已选属性列表里的下标」**的，
+    //   列表空着 → 下标全是 255 ⇒ 导出的码读不回来，还会刷一堆
+    //   「有步骤里的属性不在已选属性列表中」的告警（用户 2026-12-17 就踩到了）。
+    //   顺序取「方案里第一次出现」的顺序（和模拟器里"按选择顺序"是一致的）。
+    const selected = [];
+    const seen = new Set();
+    for (const step of (plan || [])) {
+        for (const [id, v] of Object.entries(step)) {
+            if (v === 0 || !PM[id] || seen.has(id)) continue;
+            seen.add(id);
+            selected.push(PM[id]);
+        }
+    }
     const record = new EnchantRecord({
         equipmentType: equipmentLabel === '防具' ? EquipmentType.EQUIPMENT_TYPE_ARMOR : EquipmentType.EQUIPMENT_TYPE_WEAPON,
         playerLevel: playerLevel || GameDefaults.PLAYER_LEVEL,
@@ -38,6 +52,7 @@ export function buildExportRecord({ equipmentLabel, playerLevel, P0, basePotenti
         anvilLevel: m.anvilLevel ?? GameDefaults.ANVIL_LEVEL,
         masterEnhancement2Level: m.masterEnhancement2Level ?? GameDefaults.MASTER_ENHANCEMENT_2_LEVEL,
         understandingSkills: m.understandingSkills || undefined,
+        selectedProperties: selected.slice(0, 8),
     });
     for (const step of (plan || [])) {
         const enchs = Object.entries(step)
@@ -125,7 +140,8 @@ export function createExportModal({ panel }) {
     body.appendChild(fallback);
 
     const foot = make('div', 'calc-picker-foot');
-    foot.appendChild(make('span', 'calc-picker-picked', '导出的就是上面这套方案'));
+    const footText = make('span', 'calc-picker-picked', '');
+    foot.appendChild(footText);
     const doneBtn = make('button', 'calc-picker-done', '关闭');
     doneBtn.type = 'button';
     foot.appendChild(doneBtn);
@@ -155,6 +171,13 @@ export function createExportModal({ panel }) {
         } else {
             elemRow.classList.add('is-hidden');
         }
+        // 页脚写这套方案的摘要（原来那句「导出的就是上面这套方案」太绕，用户 2026-12-17 提过）
+        const bits = [];
+        if (Number.isFinite(info.steps)) bits.push(`${info.steps} 步`);
+        if (Number.isFinite(info.rate)) bits.push(`单条成功率 ${Math.round(info.rate)}%`);
+        if (info.equipmentLabel) bits.push(info.equipmentLabel);
+        if (Number.isFinite(info.P0)) bits.push(`初始潜力 ${info.P0}`);
+        footText.textContent = bits.length ? `将导出这套方案：${bits.join(' ｜ ')}` : '';
         setHint('');
         fallback.classList.add('is-hidden');
         fallback.value = '';
@@ -184,7 +207,9 @@ export function createExportModal({ panel }) {
             return;
         }
         const warns = currentRecord.lastExportWarnings || [];
-        const warnNote = warns.length ? `（注意：${warns.join('、')} 超出可保存范围，已按上限写入）` : '';
+        // 告警直接列出来（模拟器那边写的是「…超出可保存范围」，但告警类别不止一种，
+        // 这里不套那句尾巴，免得把别的告警也说成"超出范围"）
+        const warnNote = warns.length ? `（注意：${warns.join('；')}）` : '';
         copyTextToClipboard(code).then((ok) => {
             if (ok) {
                 setHint(`导出代码已复制到剪贴板${warnNote}`, 'ok');
