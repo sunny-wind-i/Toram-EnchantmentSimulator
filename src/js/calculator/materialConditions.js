@@ -112,10 +112,8 @@ export function createMaterialModal({ panel, getValues, onApply }) {
     head.appendChild(closeBtn);
 
     const body = make('div', 'calc-import-body');
-    body.appendChild(make('p', 'calc-hint',
-        '素材消耗与铁砧等级、锻冶熟练度、理解技能等级有关（选「素材优先」时才影响排序）；' +
-        '大师级强化技术II 只影响期望成功率的显示。公式文本里也按这里的设定写出素材消耗。' +
-        '最下面的「基础装备潜力」与「词条上限」平时很少调整，因此一并放在这里。'));
+    // ⚠ 这里原来有一段说明（素材消耗与铁砧/锻冶/理解技能有关、大师II 只影响期望成功率、装备参数为何在这…）——
+    //   用户 2026-12-17：这些大家都懂，不用写 ⇒ 整段删掉，弹窗直接从「素材基础」那组开始
 
     const inputs = {};
     /** 建一个输入分组（标题 + 若干输入框）—— 手机上分成两组才好读（原来 9 个框排成一长条）
