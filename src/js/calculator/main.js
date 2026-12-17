@@ -98,9 +98,11 @@ function setProgress(pct) {
 
 /* ---------------------------- 场景② 的「潜力搜索尺」 ----------------------------
    给玩家看的（用户 2026-12-17）：一条 1~P₀上限 的数轴
-     · **蓝色色带** = 还没排除的「可能是多少」区间 —— 每试一次就平滑地缩窄
-     · 轴上的小点 = 试过的 P₀：绿 = 能做到 100%，红 = 做不到
+     · **蓝色色带** = 还没排除的「可能是多少」区间 —— 每检验一次就平滑地缩窄
+     · 轴上的小点 = 已检验的 P₀：绿 = 该 P₀ 有方案可达 100%，红 = 无法达到
      · 最后缩成一个点 + 竖线 = 答案
+   ⚠ 文案口径（用户 2026-12-17）：这一块要说**书面话**（「搜索区间 / 已缩小到 / 可达 / 无法达到」），
+     原来的「可能是」「就是 162」「能做到 / 做不到」「正在试着…」太口语，已被替换掉。
    ⚠ 以前这里还有一份「文字日志」+「查看详细过程」开关，用户 2026-12-17 说不需要了 ⇒ 已删掉，
      现在场景② 只留这把尺子（场景① 本来就只有进度条 + 状态行）。 */
 const ruler = { on: false, p0Max: 0, lo: 1, hi: 0, dots: new Map() };
@@ -109,18 +111,18 @@ const ruler = { on: false, p0Max: 0, lo: 1, hi: 0, dots: new Map() };
 function traceScene2Event(ev) {
     if (!ev || !ev.type) return;
     if (ev.type === 'probe-start') {
-        setRulerNote(`正在试 P₀=${ev.p0}…`);
+        setRulerNote(`正在检验 P₀=${ev.p0}`);
     } else if (ev.type === 'probe') {
         rulerProbe(ev.p0, ev.ok, ev);
     } else if (ev.type === 'bracket') {
-        setRulerNote(`正在试 P₀=${ev.mid}…`);
+        setRulerNote(`正在检验 P₀=${ev.mid}`);
     } else if (ev.type === 'selfcheck-start') {
-        setRulerNote(`自检：复核 P₀=${ev.p0} 是否真的做不到 100%…`);
+        setRulerNote(`自检：复核 P₀=${ev.p0} 是否确实无法达到 100%`);
     } else if (ev.type === 'selfcheck') {
-        if (ev.ok) setRulerNote(`自检通过：P₀=${ev.p0} 确实做不到 100%`);
+        if (ev.ok) setRulerNote(`自检通过：P₀=${ev.p0} 确实无法达到 100%`);
         else rulerProbe(ev.p0, true, { via: 'selfcheck', R: null, N: null });    // 自检发现它其实可行 → 上界收到这里
     } else if (ev.type === 'restart') {
-        setRulerNote('改用更宽的候选集重新搜索…');
+        setRulerNote('扩大候选集范围后重新搜索');
     }
 }
 
@@ -134,6 +136,13 @@ function setRulerNote(text) {
     if (note) note.textContent = text || '';
 }
 
+/** 区间文字：还没收敛到一点 →「搜索区间 a ~ b」；已收敛 →「已缩小到 x」
+ *  ⚠ 收敛后不写「已确定为 x」—— 答案自检还可能把上界往下推（实测 113 → 106），
+ *    「已缩小到」只陈述搜索区间当前的状态，不会把过程值说成定论。 */
+function rulerRangeText() {
+    return ruler.lo >= ruler.hi ? `已缩小到 ${ruler.lo}` : `搜索区间 ${ruler.lo} ~ ${ruler.hi}`;
+}
+
 /** 按当前 [lo, hi] 画色带与区间文字 */
 function paintRuler() {
     const band = el('calcRulerBand');
@@ -143,10 +152,10 @@ function paintRuler() {
     band.style.left = `${left}%`;
     band.style.width = `${Math.max(0.6, right - left)}%`;
     const range = el('calcRulerRange');
-    if (range) range.textContent = ruler.lo >= ruler.hi ? `就是 ${ruler.lo}` : `可能是 ${ruler.lo} ~ ${ruler.hi}`;
+    if (range) range.textContent = rulerRangeText();
 }
 
-/** 在轴上打一个「试过的点」（同一个 P₀ 只留一个点，重试就改颜色） */
+/** 在轴上打一个「已检验过的点」（同一个 P₀ 只留一个点，重新检验就改颜色） */
 function rulerDot(p0, ok) {
     const track = el('calcRulerTrack');
     if (!track || !ruler.on) return;
@@ -159,21 +168,21 @@ function rulerDot(p0, ok) {
         ruler.dots.set(key, dot);
     }
     dot.className = `calc-ruler-dot ${ok ? 'is-ok' : 'is-bad'}`;
-    dot.title = `P₀=${p0}：${ok ? '能做到 100%' : '做不到 100%'}`;
+    dot.title = `P₀=${p0}：${ok ? '可达 100%' : '无法达到 100%'}`;
 }
 
-/** 一次探测的结果 → 收窄区间 + 打点 + 更新说明 */
+/** 一次检验的结果 → 收窄区间 + 打点 + 更新说明 */
 function rulerProbe(p0, ok, ev) {
     if (!ruler.on) return;
     rulerDot(p0, ok);
     if (ok) ruler.hi = Math.min(ruler.hi, p0);
     else ruler.lo = Math.max(ruler.lo, p0 + 1);
     paintRuler();
-    const span = ruler.lo >= ruler.hi ? `就是 ${ruler.lo}` : `范围收到 ${ruler.lo} ~ ${ruler.hi}`;
-    if (ok && ev && ev.R) setRulerNote(`试 P₀=${p0}：能做到 100%（单条 ${ev.R}% / ${ev.N} 步）→ ${span}`);
-    else if (ok) setRulerNote(`试 P₀=${p0}：能做到 100% → ${span}`);
-    else if (ev && ev.via === 'necessary') setRulerNote(`试 P₀=${p0}：不可能做到 100%（条件不够）→ ${span}`);
-    else setRulerNote(`试 P₀=${p0}：做不到 100% → ${span}`);
+    const span = rulerRangeText();
+    if (ok && ev && ev.R) setRulerNote(`P₀=${p0}：可达 100%（单条成功率 ${ev.R}% ｜ ${ev.N} 步）→ ${span}`);
+    else if (ok) setRulerNote(`P₀=${p0}：可达 100% → ${span}`);
+    else if (ev && ev.via === 'necessary') setRulerNote(`P₀=${p0}：无法达到 100%（必要条件不满足）→ ${span}`);
+    else setRulerNote(`P₀=${p0}：无法达到 100% → ${span}`);
 }
 
 /** 开跑时清空搜索尺（场景② 才显示） */
@@ -202,7 +211,7 @@ function showRuler() {
         }
     }
     paintRuler();
-    setRulerNote('正在摸索：先试上限，再二分逼近…');
+    setRulerNote('搜索开始：先检验上限，再二分缩小范围');
 }
 
 /** 场景② 跑完：把答案钉在轴上 */
@@ -218,9 +227,9 @@ function finishRuler(result) {
             track.appendChild(pin);
         }
         paintRuler();
-        setRulerNote(`最小初始潜力 = ${result.minP0}${result.res ? `（${result.res.N} 步稳附）` : ''}`);
+        setRulerNote(`最小初始潜力 = ${result.minP0}${result.res ? `（${result.res.N} 步方案可达 100%）` : ''}`);
     } else {
-        setRulerNote((result && result.note) || '没有找到可行方案');
+        setRulerNote((result && result.note) || '搜索范围内未找到可行方案');
     }
 }
 

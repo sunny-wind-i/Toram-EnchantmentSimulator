@@ -91,7 +91,7 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
     };
 
     let r = search(opts.topK ?? 8, p0Max);
-    if (!r.ok) return { ok: false, probes, note: `P₀ ≤ ${p0Max} 内都做不到 R ≥ 100（已用 ${probes} 次求解）` };
+    if (!r.ok) return { ok: false, probes, note: `P₀ ≤ ${p0Max} 内不存在单条成功率 ≥ 100% 的方案（已用 ${probes} 次求解）` };
 
     // **答案自检**：用更大的 topK（不早退）复核 minP₀−1 是否真的做不到 100%
     let verified = r.minP0 === 1;      // P₀=1 时不可能更小，天然已验证
@@ -116,7 +116,7 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
         if (rr.ok && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
     }
     if (!res && r.goodNeg !== null) res = trySet(r.minP0, r.goodNeg);
-    if (!res) return { ok: false, probes, note: `答案 P₀=${r.minP0} 上求解失败` };
+    if (!res) return { ok: false, probes, note: `在 P₀=${r.minP0} 上求解失败` };
     return {
         ok: true, minP0: r.minP0, negatives, target: { ...target, ...negatives }, res, probes, verified,
         note: `最小 P₀ = ${r.minP0}（上界 ${p0Max}，用了 ${probes} 次求解${verified ? '' : '，⚠ 自检未通过'}）`,
@@ -168,14 +168,14 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
             if (goodNeg !== null) {
                 const hit = trySet(p0, goodNeg);
                 probeNo++;
-                emit(probeNo, `试 P₀=${p0}`);
+                emit(probeNo, `检验 P₀=${p0}`);
                 onLog({ type: 'probe', p0, ok: !!hit, R: hit ? hit.R : null, N: hit ? hit.N : null, via: 'cache' });
                 return !!hit;
             }
             // ② T5/T7 必要条件直接判死（不算）
             if (ctx.cheapFalse(p0)) {
                 probeNo++;
-                emit(probeNo, `试 P₀=${p0}`);
+                emit(probeNo, `检验 P₀=${p0}`);
                 onLog({ type: 'probe', p0, ok: false, via: 'necessary' });
                 return false;
             }
@@ -188,16 +188,16 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
                 // ⚠ 不再往进度文案里写「严格层 / 放宽层」—— 那是已经废弃的两层算法的说法
                 //   （`chooseNegativesAsync` 现在只传 `'single'` 一个相位名，用户 2026-12-16 反馈界面别出现内部代号）
                 // 探针内部：把「精算到第几个候选」折算进这一格进度里，进度条才会平滑地走；
-                // 状态文案里也带上候选进度（一个 P₀ 的探针可能好几秒，光写「试 P₀=…」看不出在动）
+                // 状态文案里也带上候选进度（一个 P₀ 的探针可能好几秒，光写「检验 P₀=…」看不出在动）
                 onProgress: (d, t) => emit(
                     probeNo + (t > 0 ? d / t : 0),
-                    t > 0 ? `试 P₀=${p0}（精算 ${d}/${t} 个候选）` : `试 P₀=${p0}`,
+                    t > 0 ? `检验 P₀=${p0}（精算 ${d}/${t} 个候选）` : `检验 P₀=${p0}`,
                 ),
             });
             probes += r.solved ?? 0;
             const ok = r.ok && r.best.res.R >= 100;
             probeNo++;
-            emit(probeNo, `试 P₀=${p0}`);
+            emit(probeNo, `检验 P₀=${p0}`);
             onLog({
                 type: 'probe', p0, ok, via: 'search',
                 R: r.ok ? r.best.res.R : null, N: r.ok ? r.best.res.N : null, solved: r.solved ?? 0,
@@ -217,7 +217,7 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     };
 
     let r = await search(opts.topK ?? 8, p0Max);
-    if (!r.ok) return { ok: false, probes, note: `P₀ ≤ ${p0Max} 内都做不到 R ≥ 100（已用 ${probes} 次求解）` };
+    if (!r.ok) return { ok: false, probes, note: `P₀ ≤ ${p0Max} 内不存在单条成功率 ≥ 100% 的方案（已用 ${probes} 次求解）` };
 
     let verified = r.minP0 === 1;
     if (opts.verify !== false && r.minP0 > 1) {
@@ -253,7 +253,7 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
         if (rr.ok && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
     }
     if (!res && r.goodNeg !== null) res = trySet(r.minP0, r.goodNeg);
-    if (!res) return { ok: false, probes, note: `答案 P₀=${r.minP0} 上求解失败` };
+    if (!res) return { ok: false, probes, note: `在 P₀=${r.minP0} 上求解失败` };
     return {
         ok: true, minP0: r.minP0, negatives, target: { ...target, ...negatives }, res, probes, verified,
         note: `最小 P₀ = ${r.minP0}`,

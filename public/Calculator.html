@@ -138,19 +138,19 @@
                 <span class="calc-status" id="calcStatus" role="status" aria-live="polite"></span>
             </div>
             <div class="calc-progress" id="calcProgress"><span class="calc-progress-bar" id="calcProgressBar"></span></div>
-            <!-- 场景②「潜力搜索尺」：数轴 + 待定区间色带（越试越窄） + 试过的点（绿=能做到100% / 红=做不到） + 最终答案 -->
+            <!-- 场景②「潜力搜索尺」：数轴 + 待定区间色带（越试越窄） + 已检验过的点（绿=可达100% / 红=无法达到100%） + 最终答案 -->
             <div class="calc-ruler is-hidden" id="calcRuler" aria-live="polite">
                 <div class="calc-ruler-head">
                     <span class="calc-ruler-title">最小初始潜力搜索</span>
-                    <span class="calc-ruler-range" id="calcRulerRange">可能是 1 ~ 200</span>
+                    <span class="calc-ruler-range" id="calcRulerRange">搜索区间 1 ~ 200</span>
                 </div>
                 <div class="calc-ruler-track" id="calcRulerTrack">
                     <span class="calc-ruler-band" id="calcRulerBand"></span>
                 </div>
                 <div class="calc-ruler-scale" id="calcRulerScale"></div>
                 <p class="calc-ruler-legend">
-                    <span class="calc-ruler-key"><span class="calc-ruler-keydot is-ok"></span>能做到 100%</span>
-                    <span class="calc-ruler-key"><span class="calc-ruler-keydot is-bad"></span>做不到 100%</span>
+                    <span class="calc-ruler-key"><span class="calc-ruler-keydot is-ok"></span>可达 100%</span>
+                    <span class="calc-ruler-key"><span class="calc-ruler-keydot is-bad"></span>无法达到 100%</span>
                 </p>
                 <p class="calc-ruler-note" id="calcRulerNote"></p>
             </div>
