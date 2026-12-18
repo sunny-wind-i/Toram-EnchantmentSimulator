@@ -222,13 +222,17 @@ export function buildFormulaText({ equipmentLabel, P0, basePotential, res, mater
 
     const lines = [];
     let overview = '附魔结果';
+    // ⚠ 2026-12-18：负属性排到后面（与屏幕上那份摘要、与模拟器结果区口径一致）——
+    //   正属性按出现顺序、负属性接在后面
+    const overviewTokens = [];
     for (const id of order) {
         const p = PM[id];
         const v = cum[id] || 0;
         const isElement = p && p.enchantType.toString() === ELEMENT_ADDITION;
         if (!isElement && !v) continue;
-        overview += `｜${propText(id, v)}`;
+        overviewTokens.push({ id, sign: isElement ? 0 : Math.sign(v), text: propText(id, v) });
     }
+    for (const t of posFirst(overviewTokens)) overview += `｜${t.text}`;
     lines.push(overview);
     lines.push('');
 

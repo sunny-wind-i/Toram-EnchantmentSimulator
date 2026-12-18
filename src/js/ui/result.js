@@ -10,6 +10,19 @@ import EnchantType from '../modules/EnchantType.js';
 import { areStepsEqual } from './table.js';
 import { showMessage, copyTextToClipboard } from './dom.js';
 
+/**
+ * 把「负属性」排到后面（同组内保持原顺序）—— 用户 2026-12-18：
+ * 「导出的公式也优先将负属性放在后面」（和计算器页面上的口径一致）。
+ * @param {Array} items
+ * @param {Function} signOf (item) => 该条目显示出来的数值（内部值），< 0 即负属性
+ */
+function negLast(items, signOf) {
+    return items
+        .map((it, i) => ({ it, i, neg: signOf(it) < 0 ? 1 : 0 }))
+        .sort((a, b) => (a.neg - b.neg) || (a.i - b.i))
+        .map(x => x.it);
+}
+
 // 更新成功率显示
 export function updateSuccessRate() {
     const successRateElement = document.getElementById('successRateValue');
@@ -41,23 +54,21 @@ export function updateResultDisplay() {
     let resultText = '';
 
     // 顶部属性总览（使用中文简写名）
-    // 按照用户选择的属性顺序显示
+    // 按用户选择的属性顺序显示，但**负属性排到最后**（用户 2026-12-18）
     const finalProperties = state.enchantRecord.getFinalProperties();
     let propertyOverview = '附魔结果';
-    for (const property of state.selectedProperties) {
-        const value = finalProperties[property.id];
-
-        // 只显示非零属性
-        if (value !== 0) {
-            const actualValue = attrNumToActualNum(property, value);
-            // 属性觉醒类型直接显示"原属性"或"非原属性"
-            if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
-                propertyOverview += `｜${property.nameChsAbbr}`;
-            } else {
-                // 其他属性显示实际值，正数加+号
-                const sign = actualValue > 0 ? '+' : '';
-                propertyOverview += `｜${property.nameChsAbbr}${sign}${actualValue}${property.isPercentage ? '%' : ''}`;
-            }
+    const shownProps = state.selectedProperties
+        .map(property => ({ property, value: finalProperties[property.id] }))
+        .filter(x => x.value !== 0);          // 只显示非零属性
+    for (const { property, value } of negLast(shownProps, x => x.value)) {
+        const actualValue = attrNumToActualNum(property, value);
+        // 属性觉醒类型直接显示"原属性"或"非原属性"
+        if (property.enchantType === EnchantType.ENCHANT_TYPE_ELEMENT_ADDITION) {
+            propertyOverview += `｜${property.nameChsAbbr}`;
+        } else {
+            // 其他属性显示实际值，正数加+号
+            const sign = actualValue > 0 ? '+' : '';
+            propertyOverview += `｜${property.nameChsAbbr}${sign}${actualValue}${property.isPercentage ? '%' : ''}`;
         }
     }
     resultText += propertyOverview + '\n\n';
@@ -179,8 +190,11 @@ export function updateResultDisplay() {
             // 显示重复步骤组
             resultText += `${validStepIndex}. 分次附、每次附`;
 
-            // 获取当前步骤的附魔属性（所有重复步骤应该相同）
-            const enchantments = currentStep.enchantments.filter(enchant => enchant.value !== 0);
+            // 获取当前步骤的附魔属性（所有重复步骤应该相同）—— 负属性排最后（用户 2026-12-18）
+            const enchantments = negLast(
+                currentStep.enchantments.filter(enchant => enchant.value !== 0),
+                enchant => enchant.value
+            );
 
             // 显示每次附的属性变化值
             const enchantmentText = enchantments
@@ -245,8 +259,11 @@ export function updateResultDisplay() {
             // 单个步骤，当作普通步骤处理
             resultText += `${validStepIndex}. 附 `;
 
-            // 显示该步骤附魔后的当前总属性（而非变化值）
-            const enchantments = currentStep.enchantments.filter(enchant => enchant.value !== 0);
+            // 显示该步骤附魔后的当前总属性（而非变化值）—— 负属性排最后（用户 2026-12-18）
+            const enchantments = negLast(
+                currentStep.enchantments.filter(enchant => enchant.value !== 0),
+                enchant => (currentStep.currentProperties[enchant.property.id] || 0)
+            );
             const enchantmentText = enchantments
                 .map(enchant => {
                     const property = enchant.property;
