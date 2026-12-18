@@ -182,9 +182,10 @@ body:has(> .EnchantmentCalculatorDiv) {
     transition: background-color .15s ease;
 }
 
-/* 小一号的「清空 / 添加」按钮（2026-12-18 用户：正负属性那两组的按钮改小一点）——
-   只加在 `calcClearPos` / `calcAddPos` / `calcClearNeg` / `calcAddNeg` 上；
-   「角色设定 / 导入公式 / 新建黑名单组」仍用原尺寸（44px） */
+/* 小一号的区块按钮（用户 2026-12-18：正/负属性那两组的「清空 / ＋ 添加…」改小一点，随后
+   「角色设定 / 导入公式 / 新建黑名单组」也一起改）——
+   加 `is-sm` 的：`calcMatBtn` / `calcImportBtn` / `calcAddBlackGroup` /
+   `calcClearPos` / `calcAddPos` / `calcClearNeg` / `calcAddNeg`；其余按钮照旧 44px */
 .EnchantmentCalculatorDiv .calc-clear-btn.is-sm,
 .EnchantmentCalculatorDiv .calc-add-btn.is-sm {
     padding: 6px 12px;
