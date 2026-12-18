@@ -1348,6 +1348,11 @@ body:has(> .EnchantmentCalculatorDiv) {
     /* 长行直接换行（用户 2026-12-17）：手机上不用左右拖 */
     overflow-wrap: anywhere;
     word-break: break-word;
+    /* 三段（附魔结果 / 素材消耗 / 步骤）之间留段落间距（用户 2026-12-18：加空行或分隔）——
+       用 `gap` 而不是多插一个空 `<br>`，字号/行距变了间距也跟得上 */
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
 }
 
 /* 摘要两行：`附魔结果｜…` / `素材消耗｜…` */
@@ -1365,7 +1370,7 @@ body:has(> .EnchantmentCalculatorDiv) {
 
 /* 步骤列表：步号一列 + 正文一列 ⇒ 续行对齐到「附」字（悬挂缩进） */
 .EnchantmentCalculatorDiv .calc-steps {
-    margin: 6px 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
 }
