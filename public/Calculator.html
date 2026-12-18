@@ -124,8 +124,9 @@
                 <div class="calc-block-head">
                     <h2 class="calc-block-title">正属性（目标属性）</h2>
                     <div class="calc-head-actions">
-                        <button type="button" class="calc-clear-btn" id="calcClearPos">清空</button>
-                        <button type="button" class="calc-add-btn" id="calcAddPos">＋ 添加正属性</button>
+                        <!-- 「清空 / 添加」是常用按钮，比别的区块按钮小一号（用户 2026-12-18：is-sm） -->
+                        <button type="button" class="calc-clear-btn is-sm" id="calcClearPos">清空</button>
+                        <button type="button" class="calc-add-btn is-sm" id="calcAddPos">＋ 添加正属性</button>
                     </div>
                 </div>
                 <div class="calc-modal is-hidden" id="calcPosPicker"></div>
@@ -137,8 +138,8 @@
                 <div class="calc-block-head">
                     <h2 class="calc-block-title">负属性（可留空）</h2>
                     <div class="calc-head-actions">
-                        <button type="button" class="calc-clear-btn" id="calcClearNeg">清空</button>
-                        <button type="button" class="calc-add-btn" id="calcAddNeg">＋ 添加负属性</button>
+                        <button type="button" class="calc-clear-btn is-sm" id="calcClearNeg">清空</button>
+                        <button type="button" class="calc-add-btn is-sm" id="calcAddNeg">＋ 添加负属性</button>
                     </div>
                 </div>
                 <p class="calc-hint calc-hint-top">留空则全部自动选择；已指定的属性固定，其余槽位自动补足。</p>
