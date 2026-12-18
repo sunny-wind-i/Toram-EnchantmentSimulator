@@ -4503,3 +4503,31 @@ body {
 #flowthread {
     display: none !important;
 }
+
+/* ==========================================================================
+   21. 玩家等级 ≥ 320 的黄字警告（用户 2026-12-18）
+   --------------------------------------------------------------------------
+   背景：等级上限从 310 放开到 500（国际服/未来版本要用它做预测），但只有国服 310 的实测环境 ——
+   超过 310 之后属性上下限是按等级公式外推的，所以 ≥320 时给一句黄字提醒。
+   元素由 JS 注入（`ui/basicInfo.js` 的 `updatePlayerLevelWarn()`）：**线上 HTML 是旧版没有这个节点**，
+   所以不能只改 HTML；这里只负责样式，`hidden` 类由 JS 切。
+   ========================================================================== */
+.EnchantmentSimulatorDiv .level-warn {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    max-width: 100%;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--es-warn);                     /* #a5853f：淡蓝白底上对比度 ≥ 4.5 */
+    background-color: #fdf8ec;                 /* 很浅的暖黄底，和普通说明文字区分开 */
+    border: 1px solid #ecdfbd;
+    border-radius: var(--es-radius-sm, 6px);
+}
+
+@media (max-width: 768px) {
+    .EnchantmentSimulatorDiv .level-warn {
+        font-size: 12.5px;
+        padding: 7px 9px;
+    }
+}

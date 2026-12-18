@@ -1376,14 +1376,15 @@ export default class FormulaParser {
         result.playerLevel = Math.ceil(minRequiredLevel / 10) * 10;
 
         // 反推出来的等级可能是"不存在的等级"：
-        // 比如某条属性在文本里写得超过了 310 级的上限，公式就会推出 480 / 1300 这种数字
-        // （说明这份文本在现版本上限下是做不到的，而不是玩家真有 1300 级）。
-        // 当前版本上限是 GameDefaults.PLAYER_LEVEL（310），超过就夹到上限并留一条提醒，让用户自己核对。
-        if (result.playerLevel > GameDefaults.PLAYER_LEVEL) {
+        // 比如某条属性在文本里写得超过了等级上限，公式就会推出 480 / 1300 这种数字
+        // （说明这份文本在现上限下是做不到的，而不是玩家真有 1300 级）。
+        // 上限取 GameDefaults.MAX_PLAYER_LEVEL（用户 2026-12-18：310 放开到 500，国际服/未来版本要能预测），
+        // 超过就夹到上限并留一条提醒，让用户自己核对。
+        if (result.playerLevel > GameDefaults.MAX_PLAYER_LEVEL) {
             if (Array.isArray(result.warnings)) {
-                result.warnings.push(`按文本反推的玩家等级是 ${result.playerLevel}，超过当前上限 ${GameDefaults.PLAYER_LEVEL}（这份文本里可能有属性超过了当前等级的上下限），已按 ${GameDefaults.PLAYER_LEVEL} 处理，请自行核对`);
+                result.warnings.push(`按文本反推的玩家等级是 ${result.playerLevel}，超过当前上限 ${GameDefaults.MAX_PLAYER_LEVEL}（这份文本里可能有属性超过了当前等级的上下限），已按 ${GameDefaults.MAX_PLAYER_LEVEL} 处理，请自行核对`);
             }
-            result.playerLevel = GameDefaults.PLAYER_LEVEL;
+            result.playerLevel = GameDefaults.MAX_PLAYER_LEVEL;
         }
 
         if (result.playerLevel < 200) {

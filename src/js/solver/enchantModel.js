@@ -251,8 +251,12 @@ export function defaultUnderstanding() {
     return { metal: v, cloth: v, beast: v, wood: v, medicine: v, mana: v };
 }
 
-/** 前缀和表最多建到第几层（310 级时所有属性的上下限绝对值 ≤ 31，留足余量） */
-const MAT_MAX_LEVEL = 64;
+/**
+ * 前缀和表最多建到第几层（层数 = 属性值的绝对值）
+ * 等级 L 时所有属性的上下限绝对值约为 floor(L/10)：310 级 ≤31、**500 级 ≤50**（用户 2026-12-18 把等级上限
+ * 从 310 放开到 500）⇒ 留足余量取 **128**（够用到 Lv1000 以上；`matCost` 里对越界还有兜底）。
+ */
+const MAT_MAX_LEVEL = 128;
 const _matTables = new Map();
 
 /**

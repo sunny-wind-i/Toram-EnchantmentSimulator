@@ -33,7 +33,9 @@ const MODE_HINT = {
 function getP0Max() {
     return readInt(el('calcP0Max'), P0_MAX, 1, P0_MAX_LIMIT);
 }
-const MAX_LEVEL = 310;
+/** 玩家等级上限 / 黄字警告起点：都取 `GameDefaults`（用户 2026-12-18：310 放开到 500，≥320 给警告） */
+const MAX_LEVEL = GameDefaults.MAX_PLAYER_LEVEL;
+const LEVEL_WARN_FROM = GameDefaults.LEVEL_WARN_FROM;
 /** 潜力类字段（装备初始潜力 / 基础装备潜力）的上限：导出码**版本 B** 起它们各占 2 字节 ⇒ 0~65535
  *  （用户 2026-12-18：原来是 1 字节只到 255，超过会被导出/存档压小；和模拟器保持一致） */
 const POTENTIAL_MAX = 65535;
@@ -62,6 +64,21 @@ class Cancelled extends Error {
 
 function getLevel() {
     return readInt(el('calcPlayerLevel'), GameDefaults.PLAYER_LEVEL, GameDefaults.MIN_PLAYER_LEVEL, MAX_LEVEL);
+}
+
+/**
+ * 玩家等级的黄字警告（用户 2026-12-18）：≥ LEVEL_WARN_FROM（320）时提示"超出已核对范围"。
+ * 属性上下限是按等级公式外推的，超过国服当前上限 310 之后没有实测数据支撑。
+ */
+function refreshLevelWarn() {
+    const box = el('calcLevelWarn');
+    if (!box) return;
+    const level = getLevel();
+    const on = level >= LEVEL_WARN_FROM;
+    box.classList.toggle('is-hidden', !on);
+    box.textContent = on
+        ? `⚠ 玩家等级 ${level} 已超过国服当前上限 ${GameDefaults.PLAYER_LEVEL}：属性上下限按等级公式外推，数值可能与国际服 / 未来版本的实际有出入，请自行核对。`
+        : '';
 }
 
 function getMaxAttrs() {
@@ -675,6 +692,8 @@ function initAttrLists() {
     const levelInput = el('calcPlayerLevel');
     on(levelInput, 'change', () => {
         const level = getLevel();
+        // 越界值写回输入框（200~500）：填 600 就是 500，别让框里和实际生效的对不上（用户 2026-12-18）
+        if (levelInput && String(levelInput.value) !== String(level)) levelInput.value = String(level);
         // ⚠ 等级一变，原来填的数值可能超出新范围（31 级上限随等级变）→ 先夹回来，再刷提示，
         //   不然行里立刻变红、点开始还得逐个手改（用户 2026-12-17）
         const clamped = clampRowsToRange(posList, level) + clampRowsToRange(negList, level);
@@ -682,6 +701,7 @@ function initAttrLists() {
         refreshAllHints(negList, level);
         refreshPickers();
         persistSettings();
+        refreshLevelWarn();           // ≥320 的黄字警告（用户 2026-12-18）
         if (clamped) setStatus(`已按新等级把 ${clamped} 条超出范围的数值夹回取值范围`, false);
     });
     const maxAttrsInput = el('calcMaxAttrs');
@@ -823,6 +843,7 @@ function applyImportedFormula(r) {
     renderEmptyNotice(negList, 'neg');
     refreshPickers();
     persistSettings();
+    refreshLevelWarn();               // 导入的等级可能是 ≥320（用户 2026-12-18）
     setStatus(`已导入公式：${r.steps} 步 ｜ ${(r.pos || []).length} 条正属性 ｜ ${(r.neg || []).length} 条负属性`, false);
 }
 
@@ -1094,6 +1115,7 @@ export function initializeCalculator() {
         if (state.materialModal) state.materialModal.open();
     });
     refreshMatBtnTitle();
+    refreshLevelWarn();          // 存档里可能是 ≥320 的等级 → 打开页面就把黄字警告显示出来
 
     on(el('calcRun'), 'click', run);
     on(el('calcCancel'), 'click', () => {

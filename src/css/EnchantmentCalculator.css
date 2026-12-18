@@ -134,6 +134,14 @@ body:has(> .EnchantmentCalculatorDiv) {
     margin-top: -4px;
 }
 
+/* 玩家等级 ≥ 320（超过国服当前上限 310）的黄字警告（用户 2026-12-18）：
+   贴在一行输入框下面，用暗黄 + 粗体，和普通说明文字区分开；对比度用 --es-warn（#a5853f）在淡蓝白底上 ≥ 4.5 */
+.EnchantmentCalculatorDiv .calc-level-warn {
+    margin: 10px 0 0;
+    color: var(--es-warn);
+    font-weight: 600;
+}
+
 /* 区块标题行：标题 + 右侧的「＋ 添加属性」按钮（按钮和面板挨着，列表再往下长） */
 .EnchantmentCalculatorDiv .calc-block-head {
     display: flex;

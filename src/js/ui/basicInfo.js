@@ -36,17 +36,54 @@ function revertInput(baseId, value) {
 
 export function onPlayerLevelChange(event) {
     const level = parseInt(event.target.value);
-    if (!isNaN(level) && level >= GameDefaults.MIN_PLAYER_LEVEL) {
+    if (!isNaN(level) && level >= GameDefaults.MIN_PLAYER_LEVEL && level <= GameDefaults.MAX_PLAYER_LEVEL) {
         state.enchantRecord.playerLevel = level;
         state.enchantRecord._recalculateAllSteps();
         updateDisplay();
+        updatePlayerLevelWarn();   // ≥320 的黄字警告（用户 2026-12-18）
         saveCurrentEnchantment(); // 保存到本地存储
+    } else if (!isNaN(level) && level > GameDefaults.MAX_PLAYER_LEVEL) {
+        // ⚠ 上界也要挡：等级越高属性上下限越大，超过求解器素材前缀和的层数上限会算不动（用户 2026-12-18 放开到 500）
+        const current = state.enchantRecord.playerLevel;
+        revertInput('playerLevel', current);
+        showMessage(`玩家等级不能大于 ${GameDefaults.MAX_PLAYER_LEVEL}，已还原为 ${current}`);
     } else {
         // 输入不合法：把输入框改回当前生效的等级
         const current = state.enchantRecord.playerLevel;
         revertInput('playerLevel', current);
         showMessage(`玩家等级不能小于 ${GameDefaults.MIN_PLAYER_LEVEL}，已还原为 ${current}`);
     }
+}
+
+/** 玩家等级 ≥ 这个值时界面给黄字警告（用户 2026-12-18：310 放开到 500，超过 310 的数据属"公式外推"） */
+const LEVEL_WARN_FROM = GameDefaults.LEVEL_WARN_FROM;
+
+/**
+ * 玩家等级的黄字警告（用户 2026-12-18）
+ * ⚠ 线上 HTML 是旧版、没有这个元素 ⇒ **由 JS 注入**（wiki 上只贴 JS/CSS 也能生效），样式在
+ *   `EnchantmentSimulator.css` 的 `.level-warn`；注入一次后按当前等级切换 `hidden`。
+ */
+export function updatePlayerLevelWarn() {
+    const input = document.getElementById('playerLevel');
+    if (!input) return;
+    let box = document.getElementById('playerLevelWarn');
+    if (!box) {
+        const host = input.parentElement;          // .basic-info-group
+        if (!host) return;
+        box = document.createElement('div');
+        box.id = 'playerLevelWarn';
+        box.className = 'level-warn hidden';
+        box.setAttribute('role', 'status');
+        // 插在输入框所在格子的后面（不塞进 label 里，免得点提示文字就聚焦输入框）
+        if (host.parentElement) host.parentElement.insertBefore(box, host.nextSibling);
+        else host.appendChild(box);
+    }
+    const level = state.enchantRecord.playerLevel;
+    const on = Number.isFinite(level) && level >= LEVEL_WARN_FROM;
+    box.classList.toggle('hidden', !on);
+    box.textContent = on
+        ? `⚠ 玩家等级 ${level} 已超过国服当前上限 ${GameDefaults.PLAYER_LEVEL}：属性上下限按等级公式外推，数值可能与国际服 / 未来版本的实际有出入，请自行核对。`
+        : '';
 }
 
 export function onEquipmentPotentialChange(event) {
@@ -178,6 +215,9 @@ export function updateBasicInfoDisplay() {
     document.getElementById('understandingWood').value = state.enchantRecord.understandingSkills.wood;
     document.getElementById('understandingMedicine').value = state.enchantRecord.understandingSkills.medicine;
     document.getElementById('understandingMana').value = state.enchantRecord.understandingSkills.mana;
+
+    // 玩家等级 ≥ 320 的黄字警告（用户 2026-12-18）：换存档 / 导入公式后也要跟着变
+    updatePlayerLevelWarn();
 
     // 更新附魔选择器
     // updateEnchantmentSelector();

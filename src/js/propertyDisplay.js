@@ -24,7 +24,10 @@ const dateParam = urlParams.get('date');
 // URL 参数也要求 ≥ 200，和页面上等级输入框的校验保持一致：
 // 否则 ?level=0 / 负数 / 200 以下会算出离谱的属性上下限
 const levelParam = Number(urlParams.get('level'));
-let playerLevel = Number.isFinite(levelParam) && levelParam >= 200 ? Math.floor(levelParam) : GameDefaults.PLAYER_LEVEL;
+// ⚠ 上限也夹到 MAX_PLAYER_LEVEL（用户 2026-12-18：等级放开到 500；再高属性上下限外推得没意义）
+let playerLevel = Number.isFinite(levelParam) && levelParam >= 200
+    ? Math.min(GameDefaults.MAX_PLAYER_LEVEL, Math.floor(levelParam))
+    : GameDefaults.PLAYER_LEVEL;
 
 // 本地日期 yyyy-MM-dd
 function formatToday() {
@@ -190,6 +193,7 @@ function init() {
     levelInput.type = 'number';
     levelInput.id = 'player-level';
     levelInput.min = '200';
+levelInput.max = String(GameDefaults.MAX_PLAYER_LEVEL);
     levelInput.step = '10';
     levelInput.value = String(playerLevel);
     controls.appendChild(levelInput);
@@ -234,7 +238,7 @@ function init() {
     // 等级变化时重新渲染
     levelInput.addEventListener('input', () => {
         const newLevel = parseInt(levelInput.value, 10);
-        if (!isNaN(newLevel) && newLevel >= 200) {
+        if (!isNaN(newLevel) && newLevel >= 200 && newLevel <= GameDefaults.MAX_PLAYER_LEVEL) {
             playerLevel = newLevel;
             updateSubtitle();
             updateTable();

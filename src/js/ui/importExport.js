@@ -612,7 +612,8 @@ function updateImportPreviewResult() {
         const equipmentType = document.getElementById('importPreviewEquipmentType').value;
         // 玩家等级要与主界面同口径钳制（≥ MIN_PLAYER_LEVEL）：属性上下限公式以 200 级为起点，
         // 低于它算出来的上限会小于下限（例如填 0 时会得到 上限 −4 / 下限 +4）
-        const playerLevel = Math.max(GameDefaults.MIN_PLAYER_LEVEL, readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL));
+        // ⚠ 上限也要夹（用户 2026-12-18：等级放开到 MAX_PLAYER_LEVEL，超过会让求解器的素材前缀和表越界）
+                const playerLevel = Math.min(GameDefaults.MAX_PLAYER_LEVEL, Math.max(GameDefaults.MIN_PLAYER_LEVEL, readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL)));
         const equipmentPotential = readIntegerInput('importPreviewEquipmentPotential', GameDefaults.EQUIPMENT_POTENTIAL);
         const baseEquipmentPotential = readIntegerInput('importPreviewBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL);
         const smithingLevel = readIntegerInput('importPreviewSmithingLevel', GameDefaults.SMITHING_LEVEL);
@@ -821,7 +822,8 @@ export function executeImport() {
     }
     const equipmentType = document.getElementById('importPreviewEquipmentType').value;
     // 与预览计算、主界面同口径钳制玩家等级（≥ MIN_PLAYER_LEVEL），避免低于 200 级让上下限倒置
-    const playerLevel = Math.max(GameDefaults.MIN_PLAYER_LEVEL, readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL));
+    // ⚠ 上限也要夹（用户 2026-12-18：等级放开到 MAX_PLAYER_LEVEL，超过会让求解器的素材前缀和表越界）
+                const playerLevel = Math.min(GameDefaults.MAX_PLAYER_LEVEL, Math.max(GameDefaults.MIN_PLAYER_LEVEL, readIntegerInput('importPreviewPlayerLevel', GameDefaults.PLAYER_LEVEL)));
     const equipmentPotential = readIntegerInput('importPreviewEquipmentPotential', GameDefaults.EQUIPMENT_POTENTIAL);
     const baseEquipmentPotential = readIntegerInput('importPreviewBasePotential', GameDefaults.BASE_EQUIPMENT_POTENTIAL);
     const smithingLevel = readIntegerInput('importPreviewSmithingLevel', GameDefaults.SMITHING_LEVEL);
