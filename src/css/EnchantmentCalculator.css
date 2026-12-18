@@ -610,9 +610,10 @@ body:has(> .EnchantmentCalculatorDiv) {
     font-size: 14px;
     font-weight: 600;
     color: var(--es-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    /* ⚠ 2026-12-18：以前是「单行 + 省略号」，窄屏放不下就截成「体力自然回…」（线上实测被截）。
+       现在允许折行（行高 1.25）：折 2 行 ≈ 35px，仍在控件高度以内 ⇒ 行高基本不增，名字也不会被裁。 */
+    line-height: 1.25;
+    overflow-wrap: anywhere;
 }
 
 .EnchantmentCalculatorDiv .calc-attr-pct {
@@ -1540,18 +1541,38 @@ body:has(> .EnchantmentCalculatorDiv) {
         grid-template-columns: 1fr 1fr;
     }
 
+    /* ⚠ 2026-12-18（用户实测反馈）：手机属性行右侧三件套曾占 210/314px（67%），名字列只剩 76px、
+       长名字被省略号截断。这里把右侧整体收窄一档：
+         数值框 64→50、步进器内部 gap 4→2、行 gap 6→4、按钮 44→40（用户同意手机端按钮稍小）、
+         行内边距 10→8、`%` 与名字 gap 5→2 ⇒ 名字列 ~76 → ~112px（最长「魔法自然回复%」只需 ~94px）。
+       同时行高 62 → 56px（按钮 40 + 上下 8+8）。 */
     .EnchantmentCalculatorDiv .calc-attr-row {
-        grid-template-columns: minmax(0, 1fr) auto 44px;
-        gap: 6px;
-        padding: 8px 10px;
+        grid-template-columns: minmax(0, 1fr) auto 40px;
+        gap: 4px;
+        padding: 8px;
     }
 
     .EnchantmentCalculatorDiv .calc-attr-stepper {
-        gap: 4px;
+        gap: 2px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-attr-step,
+    .EnchantmentCalculatorDiv .calc-attr-del {
+        width: 40px;
+        height: 40px;
+        font-size: 17px;
     }
 
     .EnchantmentCalculatorDiv .calc-attr-num {
-        width: 60px;
+        width: 50px;
+        min-height: 40px;
+        padding-left: 2px;
+        padding-right: 2px;
+        font-size: 14px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-attr-namebox {
+        gap: 2px;
     }
 
     .EnchantmentCalculatorDiv .calc-run-btn,
@@ -1611,7 +1632,7 @@ body:has(> .EnchantmentCalculatorDiv) {
     }
 
     .EnchantmentCalculatorDiv .calc-attr-num {
-        width: 64px;
+        width: 48px;
     }
 }
 
