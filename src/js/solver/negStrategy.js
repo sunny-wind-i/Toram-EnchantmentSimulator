@@ -45,7 +45,7 @@ export const STRATEGY_INFO = {
     physical: '物理职业策略：排除 物理输出相关',
     magical: '魔法职业策略：排除 魔法输出相关',
     noMpRecovery: '不退数值魔法自然回复：排除 数值魔法自然回复',
-    noMpRecoveryRate: '不退魔法自然回复%：排除 魔法自然回复%（默认不勾；勾上就不拿它退潜）',
+    noMpRecoveryRate: '不退魔法自然回复%：排除 魔法自然回复%',
 };
 // ⚠ 「不退双抗策略」**默认打开**（用户 2026-12-16）：默认不考虑退双抗，除非用户把它关掉。
 export const DEFAULT_STRATEGIES = ['general', 'noDoubleResist'];
