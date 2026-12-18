@@ -20,88 +20,55 @@ export function renderText(text, isError) {
     return frag;
 }
 
-/** 一行里的一串属性 token（负属性要染色，所以按 `sign` 加 `is-neg`） */
-function appendProps(parent, tokens) {
-    for (const t of tokens || []) {
-        parent.appendChild(make('span', t.sign < 0 ? 'calc-prop is-neg' : 'calc-prop', t.text));
-    }
-}
-
-/** 「附魔结果 + 素材消耗」摘要条（2026-12-18：放在步骤区**里面**，跟着步骤一起折叠）
- *  ⚠ 2026-12-18 第二版（用户：手机上还是难看）——**正负属性分成两行**，一眼分清"我得到什么 / 我退什么"；
- *  负属性改成浅红底小块（不再用红字 + 虚线下划线，那看着像链接）。 */
-function summaryBlock(res, ctx) {
-    const sum = buildResultSummary(res, ctx && ctx.cond ? ctx.cond.material : null);
-    const wrap = make('div', 'calc-plan-summary');
-
-    const pos = sum.attrs.filter(a => a.sign >= 0);
-    const neg = sum.attrs.filter(a => a.sign < 0);
-
-    const row1 = make('div', 'calc-sum-row');
-    row1.appendChild(make('span', 'calc-sum-label', '附魔结果'));
-    const body1 = make('span', 'calc-sum-body');
-    if (pos.length) {
-        const line = make('span', 'calc-sum-line');
-        appendProps(line, pos);
-        body1.appendChild(line);
-    }
-    if (neg.length) {
-        const line = make('span', 'calc-sum-line');
-        appendProps(line, neg);
-        body1.appendChild(line);
-    }
-    row1.appendChild(body1);
-    wrap.appendChild(row1);
-
-    if (sum.materials.length) {
-        const row2 = make('div', 'calc-sum-row is-mat');
-        row2.appendChild(make('span', 'calc-sum-label', '素材消耗'));
-        const body2 = make('span', 'calc-sum-body');
-        for (const m of sum.materials) body2.appendChild(make('span', 'calc-mat', `${m.name} ${m.value}`));
-        body2.appendChild(make('span', 'calc-sum-total', `合计 ${sum.total}`));
-        row2.appendChild(body2);
-        wrap.appendChild(row2);
-    }
-    return wrap;
+/** 文本块里的一行（`附魔结果｜…` / `素材消耗｜…`）：键名 + 若干 token
+ *  （负属性按 `sign` 加 `is-neg` 变色） */
+function planTextLine(key, tokens, sep) {
+    const p = make('p', 'calc-plan-line');
+    p.appendChild(make('span', 'calc-plan-key', key));
+    (tokens || []).forEach((t, i) => {
+        p.appendChild(make('span', 'calc-plan-sep', sep));
+        p.appendChild(make('span', t.sign < 0 ? 'calc-prop is-neg' : 'calc-prop', t.text));
+    });
+    return p;
 }
 
 /**
- * 步骤区：**不用表格**，一行一步（用户 2026-12-16 定的形态），但把「一行 = 一个纯文本」换成
- * **结构化行**（2026-12-18）—— `<pre>` 里做不了任何行级样式：
- *   · 步号 / 内容 / 剩余潜力（桌面上右对齐成一列；手机上收进文字流，省掉一列宽度）
- *   · 负属性（退潜）浅红底小块
- *   · 「分次附」行：淡蓝底 + 小徽章
- *   · 顶部「附魔结果（正 / 负两行）+ 素材消耗」摘要（跟步骤一起折叠，所以不占额外版面）
- *   · 整个步骤区 `user-select: none`（要复制走「复制公式」）
- * 步骤文本本身（复制公式 / 导出）仍走 `buildStepsText()` / `buildFormulaText()`，一字未改。
+ * 步骤区（2026-12-18 第三版，用户定的最终形态）：**回到文本**，和「导出附魔公式」的文本一个写法，
+ * 只有三段：`附魔结果` / `素材消耗` / `步骤`。
+ *   · 步骤行 `1. 附 暴伤+1%｜暴击+2｜回避-24｜…｜411pt` 与导出文本**逐字相同**，
+ *     只是**步号列独立 + 正文列换行对齐**（悬挂缩进：续行对齐到「附」字）；
+ *   · 负属性**变色**（红字，不改底色）；
+ *   · 整个块 `user-select: none`（要复制走「复制公式」）。
+ * 复制公式 / 导出 / 导入解析仍走 `buildStepsText()` / `buildFormulaText()`。
  */
 function planBlock(res, expanded, ctx) {
     // 最优的那套方案默认把步骤摊开（用户 2026-12-16）；其余候选默认收起
     const box = make('div', expanded ? 'calc-plan-block' : 'calc-plan-block is-hidden');
-    box.appendChild(summaryBlock(res, ctx));
-    const panel = make('div', 'calc-plan-box');
+    const text = make('div', 'calc-plan-text');
+
+    const sum = buildResultSummary(res, ctx && ctx.cond ? ctx.cond.material : null);
+    text.appendChild(planTextLine('附魔结果', sum.attrs, '｜'));
+    if (sum.materials.length) {
+        text.appendChild(planTextLine('素材消耗', sum.materials.map(m => ({ sign: 0, text: `${m.name}${m.value}` })), '｜'));
+    }
+
     const { rows } = buildStepLines(res);
-    const list = make('ol', 'calc-plan-text calc-plan');
+    const list = make('ol', 'calc-steps');
     for (const row of rows) {
-        const li = make('li', row.kind === 'repeat' ? 'calc-step is-repeat' : 'calc-step');
-        li.appendChild(make('span', 'calc-step-no', String(row.no)));
+        const li = make('li', 'calc-step');
+        // ⚠ 末尾那个空格保留（CSS 里 `.calc-step-no{ white-space: pre }`）：这样 `textContent`
+        //   拼出来就是 `1. 附 暴伤+1%｜…`，与导出文本逐字相同
+        li.appendChild(make('span', 'calc-step-no', `${row.no}. `));
         const body = make('span', 'calc-step-body');
-        if (row.kind === 'repeat') {
-            body.appendChild(make('span', 'calc-step-badge', `×${row.times}`));
-            body.appendChild(make('span', 'calc-step-act', '每次附'));
-            appendProps(body, row.per);
-            body.appendChild(make('span', 'calc-step-act', '直到'));
-            appendProps(body, row.cumItems);
-        } else {
-            body.appendChild(make('span', 'calc-step-act', '附'));
-            appendProps(body, row.items);
+        for (const piece of row.pieces) {
+            body.appendChild(make('span',
+                piece.sign < 0 ? 'calc-prop is-neg' : 'calc-prop', piece.text));
         }
         li.appendChild(body);
-        li.appendChild(make('span', 'calc-step-pt', row.pt === null ? '' : `${row.pt}pt`));
         list.appendChild(li);
     }
-    panel.appendChild(list);
-    box.appendChild(panel);
+    text.appendChild(list);
+    box.appendChild(text);
 
     const R = (res && Number.isFinite(res.R)) ? res.R : null;
     box.appendChild(make('p',

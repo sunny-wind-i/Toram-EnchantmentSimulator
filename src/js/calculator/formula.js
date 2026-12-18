@@ -56,25 +56,33 @@ function stepKey(step) {
     return Object.keys(step).filter(id => step[id]).sort().map(id => `${id}:${step[id]}`).join('|');
 }
 
+/** 把 token 数组排成「正属性在前、负属性在后」（同组内保持原顺序）——用户 2026-12-18：
+ *  「负属性尽量放后面」；实测求解器给的顺序本来就是这样，这里只是兜底保证。 */
+function posFirst(tokens) {
+    return tokens
+        .map((t, k) => ({ t, k }))
+        .sort((a, b) => ((a.t.sign < 0 ? 1 : 0) - (b.t.sign < 0 ? 1 : 0)) || (a.k - b.k))
+        .map(x => x.t);
+}
+
 /**
  * 把方案展开成「附魔公式」的步骤行（`1. 附 力量+7｜暴伤+7%｜1pt`），
  * 连续相同的步骤**聚合成「分次附」**（与模拟器结果区的 `updateResultDisplay` 同一套写法），
  * 顺手把累计值和属性出现顺序带出来给顶部总览用
  *
  * ⚠ 2026-12-18：除了**字符串**（`stepLines`，复制公式/导出/解析都用它），另外给一份
- * **结构化行**（`rows`）给结果区渲染 —— 界面要靠它做「步号 / 正负属性分色 / 分次附徽章 / pt 右对齐」。
- * 两者的内容是同一份数据、同一个循环产出的 ⇒ **字符串逐字不变**（`buildStepsText` 与
- * `buildFormulaText` 的输出与改造前完全一致，27 项公式往返校验照旧）。
+ * **结构化行**（`rows.pieces`）给结果区渲染 —— 界面按它把负属性染色，并做「步号悬挂缩进」。
+ * `pieces` 拼起来与 `stepLines[i]` **逐字相同**（同一份数据、同一个循环产出）⇒
+ * `buildStepsText` / `buildFormulaText` 的输出不受影响。
  *
  * `rows[i]` 形状：
  * ```
- * { no: 1,                       // 显示行号（与字符串里的 `1.` 一致）
+ * { no: 1,                          // 显示行号（与字符串里的 `1.` 一致）
  *   kind: 'attach' | 'repeat',
- *   items: [{ id, sign, text }], // attach 行：这一步做完之后的累计值（sign: +1/-1/0，0 = 属性觉醒那种无数值的）
- *   per:   [{ id, sign, text }], // repeat 行：每次附的增量
- *   cumItems: [{ id, sign, text }], // repeat 行：做完之后的累计值
- *   times: 10,                   // repeat 行：重复次数
- *   pt: 369 | null }             // 该行结束后的剩余潜力
+ *   tokens: [{ id, sign, text }],   // 本行的属性 token（已按「正属性在前、负属性在后」排好）
+ *   pieces: [{ text, sign }],       // 展示用片段（含 `附 `、`｜`、`、直到`、`｜NNpt` 这些分隔），拼起来 = stepLines[i] 去掉 `N. `
+ *   times: 10,                      // repeat 行：重复次数
+ *   pt: 369 | null }                // 该行结束后的剩余潜力
  * ```
  * @param {Object} res solve/simulate 的返回（含 plan + trace）
  * @returns {{stepLines:string[], rows:Array, cum:Object, order:string[]}}
@@ -103,6 +111,7 @@ export function buildStepLines(res) {
         sign: PM[id].enchantType.toString() === ELEMENT_ADDITION ? 0 : Math.sign(internal),
         text: propText(id, internal),
     });
+    const sep = (text) => ({ text, sign: 0 });
 
     let i = 0;
     while (i < plan.length) {
@@ -117,23 +126,28 @@ export function buildStepLines(res) {
         const no = stepLines.length + 1;
         if (repeat > 1) {
             // 连续相同的步骤 → 「N. 分次附、每次附{一步的变化}、直到{做完后的累计}｜NNpt」
-            const perParts = ids.map(id => propText(id, step[id]));
-            const per = ids.map(id => token(id, step[id]));
+            const perToks = posFirst(ids.map(id => token(id, step[id])));
             for (let k = i; k < j; k++) collect(plan[k]);
-            const finalParts = ids.map(id => propText(id, cum[id] || 0));
-            const cumItems = ids.map(id => token(id, cum[id] || 0));
+            const cumToks = posFirst(ids.map(id => token(id, cum[id] || 0)));
             const post = trace[j - 1] ? trace[j - 1].post : null;
-            const pt = Number.isFinite(post) ? `｜${post}pt` : '';
-            stepLines.push(`${no}. 分次附、每次附${perParts.join('、')}、直到${finalParts.join('、')}${pt}`);
-            rows.push({ no, kind: 'repeat', per, cumItems, times: repeat, pt: Number.isFinite(post) ? post : null });
+            const pieces = [sep('分次附、每次附')];
+            perToks.forEach((t, k) => { if (k) pieces.push(sep('、')); pieces.push(t); });
+            pieces.push(sep('、直到'));
+            cumToks.forEach((t, k) => { if (k) pieces.push(sep('、')); pieces.push(t); });
+            if (Number.isFinite(post)) pieces.push(sep(`｜${post}pt`));
+            const body = pieces.map(p => p.text).join('');
+            stepLines.push(`${no}. ${body}`);
+            rows.push({ no, kind: 'repeat', tokens: [...perToks, ...cumToks], pieces, times: repeat, pt: Number.isFinite(post) ? post : null });
         } else {
             collect(step);
-            const parts = ids.map(id => propText(id, cum[id] || 0));
-            const items = ids.map(id => token(id, cum[id] || 0));
+            const toks = posFirst(ids.map(id => token(id, cum[id] || 0)));
             const post = trace[i] ? trace[i].post : null;
-            const pt = Number.isFinite(post) ? `｜${post}pt` : '';
-            stepLines.push(`${no}. 附 ${parts.join('｜')}${pt}`);
-            rows.push({ no, kind: 'attach', items, pt: Number.isFinite(post) ? post : null });
+            const pieces = [sep('附 ')];
+            toks.forEach((t, k) => { if (k) pieces.push(sep('｜')); pieces.push(t); });
+            if (Number.isFinite(post)) pieces.push(sep(`｜${post}pt`));
+            const body = pieces.map(p => p.text).join('');
+            stepLines.push(`${no}. ${body}`);
+            rows.push({ no, kind: 'attach', tokens: toks, pieces, pt: Number.isFinite(post) ? post : null });
         }
         i = j;
     }
@@ -147,8 +161,10 @@ export function buildStepsText(res) {
 
 /**
  * 结果摘要：**「附魔结果」+「素材消耗」**（2026-12-18 用户要求：屏幕上也要看得到这两块）。
- * 口径与导出文本（`buildFormulaText`）**完全一致** —— 同一个 `order`、同一套 `propText`、
- * 素材同样只列非零项并按 `MATERIAL_ORDER` 排序 ⇒ 屏幕上看到的和复制出去的对得上。
+ * 口径与导出文本（`buildFormulaText`）**完全一致** —— 同一套 `propText`、
+ * 素材同样只列非零项并按 `MATERIAL_ORDER` 排序。
+ * ⚠ 唯一的差别：`attrs` 已经按「正属性在前、负属性在后」排好（用户 2026-12-18：负属性尽量放后面）——
+ *   导出文本里那行仍按属性出现顺序（`buildFormulaText` 用 `order`，不受这里影响）。
  * @param {Object} res solve/simulate 结果（带 plan）
  * @param {Object} [mat] 素材条件（页面那份：anvilLevel / smithingLevel / understandingSkills）
  * @returns {{attrs: Array<{id:string, sign:number, text:string}>,
@@ -157,14 +173,15 @@ export function buildStepsText(res) {
  */
 export function buildResultSummary(res, mat) {
     const { cum, order } = buildStepLines(res);
-    const attrs = [];
+    const raw = [];
     for (const id of order) {
         const p = PM[id];
         const v = cum[id] || 0;
         const isElement = p && p.enchantType.toString() === ELEMENT_ADDITION;
         if (!isElement && !v) continue;                 // 属性觉醒那种无数值的留着，其余 0 值不写
-        attrs.push({ id, sign: isElement ? 0 : Math.sign(v), text: propText(id, v) });
+        raw.push({ id, sign: isElement ? 0 : Math.sign(v), text: propText(id, v) });
     }
+    const attrs = posFirst(raw);
     const pm = mat ? materialOf(res, mat) : null;
     const materials = [];
     if (pm) {
