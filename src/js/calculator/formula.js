@@ -146,6 +146,36 @@ export function buildStepsText(res) {
 }
 
 /**
+ * 结果摘要：**「附魔结果」+「素材消耗」**（2026-12-18 用户要求：屏幕上也要看得到这两块）。
+ * 口径与导出文本（`buildFormulaText`）**完全一致** —— 同一个 `order`、同一套 `propText`、
+ * 素材同样只列非零项并按 `MATERIAL_ORDER` 排序 ⇒ 屏幕上看到的和复制出去的对得上。
+ * @param {Object} res solve/simulate 结果（带 plan）
+ * @param {Object} [mat] 素材条件（页面那份：anvilLevel / smithingLevel / understandingSkills）
+ * @returns {{attrs: Array<{id:string, sign:number, text:string}>,
+ *            materials: Array<{key:string, name:string, value:number}>,
+ *            total: number|null}}
+ */
+export function buildResultSummary(res, mat) {
+    const { cum, order } = buildStepLines(res);
+    const attrs = [];
+    for (const id of order) {
+        const p = PM[id];
+        const v = cum[id] || 0;
+        const isElement = p && p.enchantType.toString() === ELEMENT_ADDITION;
+        if (!isElement && !v) continue;                 // 属性觉醒那种无数值的留着，其余 0 值不写
+        attrs.push({ id, sign: isElement ? 0 : Math.sign(v), text: propText(id, v) });
+    }
+    const pm = mat ? materialOf(res, mat) : null;
+    const materials = [];
+    if (pm) {
+        for (const [k, name] of MATERIAL_ORDER) {
+            if (pm.byMaterial[k] > 0) materials.push({ key: k, name, value: pm.byMaterial[k] });
+        }
+    }
+    return { attrs, materials, total: pm ? pm.total : null };
+}
+
+/**
  * 一套方案的素材消耗（六种 + 合计）—— 用求解器那张**精确**前缀和表算（与 MaterialCalculator 逐位一致）
  * @param {Object} res solve/simulate 结果（要带 plan）
  * @param {Object} mat 素材条件（页面那份：anvilLevel / smithingLevel / understandingSkills）

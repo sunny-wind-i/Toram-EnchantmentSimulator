@@ -1331,17 +1331,74 @@ body:has(> .EnchantmentCalculatorDiv) {
     margin-top: 12px;
 }
 
+/* 面板：摘要（附魔结果 / 素材消耗）+ 步骤行同在一个灰底框里（2026-12-18）。
+   ⚠ `user-select: none`：**步骤区不给选**（用户 2026-12-18 要求，防止只框选半截抄走导致粘贴解析失败）——
+   要复制一律走「复制公式」（`buildFormulaText`），导出弹窗里的文本框照旧可以手动全选。 */
+.EnchantmentCalculatorDiv .calc-plan-box {
+    padding: 8px 12px;
+    background-color: var(--es-surface-2);
+    border: 1px solid var(--es-border);
+    border-radius: var(--es-radius);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* 顶部摘要两行：附魔结果 / 素材消耗 */
+.EnchantmentCalculatorDiv .calc-plan-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-bottom: 7px;
+    margin-bottom: 7px;
+    border-bottom: 1px dashed var(--es-border);
+}
+
+.EnchantmentCalculatorDiv .calc-sum-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.EnchantmentCalculatorDiv .calc-sum-label {
+    color: var(--es-text-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.EnchantmentCalculatorDiv .calc-sum-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    min-width: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-mat {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.EnchantmentCalculatorDiv .calc-sum-total {
+    margin-left: auto;
+    color: var(--es-text-2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 .EnchantmentCalculatorDiv .calc-plan-text {
     margin: 0;
-    padding: 8px 12px;
+    padding: 0;
     list-style: none;
     font-family: var(--es-font);
     font-size: 14px;
     line-height: 1.5;
     color: var(--es-text);
-    background-color: var(--es-surface-2);
-    border: 1px solid var(--es-border);
-    border-radius: var(--es-radius);
 }
 
 .EnchantmentCalculatorDiv .calc-step {
@@ -1396,10 +1453,11 @@ body:has(> .EnchantmentCalculatorDiv) {
     white-space: nowrap;
 }
 
-/* 「分次附」行：浅底 + 左侧 2px 主色条 + 徽章 */
+/* 「分次附」行：浅底 + 左侧 2px 主色条 + 徽章
+   ⚠ 不要用负外边距去"撑宽"色块：那会让整块多出 4px 横向溢出（实测 `ol.scrollWidth > clientWidth`）。 */
 .EnchantmentCalculatorDiv .calc-step.is-repeat {
-    margin: 2px -6px;
-    padding: 3px 6px;
+    margin: 2px 0;
+    padding: 3px 0;
     background-color: var(--es-primary-soft);
     border-radius: var(--es-radius-sm);
     box-shadow: inset 2px 0 0 var(--es-primary-border);
@@ -1429,10 +1487,22 @@ body:has(> .EnchantmentCalculatorDiv) {
 }
 
 @media (max-width: 480px) {
+    .EnchantmentCalculatorDiv .calc-plan-box {
+        padding: 7px 9px;
+    }
+
     .EnchantmentCalculatorDiv .calc-plan-text {
         font-size: 13px;
         line-height: 1.45;
-        padding: 7px 9px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-sum-row {
+        gap: 2px 6px;
+        font-size: 12.5px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-sum-label {
+        font-size: 12px;
     }
 
     /* 手机：步号列更窄、间距更紧（属性 token 允许折行，`min-width: 0` 兜底） */
@@ -1447,8 +1517,8 @@ body:has(> .EnchantmentCalculatorDiv) {
     }
 
     .EnchantmentCalculatorDiv .calc-step.is-repeat {
-        margin: 2px -4px;
-        padding: 3px 4px;
+        margin: 2px 0;
+        padding: 3px 0;
     }
 
     .EnchantmentCalculatorDiv .calc-step-badge {

@@ -10,7 +10,7 @@ import { make, clear } from './dom.js';
 import {
     rateText, expectedText, negativesList,
 } from './format.js';
-import { buildFormulaText, buildStepLines, materialOf } from './formula.js';
+import { buildFormulaText, buildStepLines, buildResultSummary, materialOf } from './formula.js';
 import { copyTextToClipboard } from '../ui/dom.js';
 
 /** 一段纯文字结果（错误 / 无解 / 提示） */
@@ -27,17 +27,44 @@ function appendProps(parent, tokens) {
     }
 }
 
+/** 「附魔结果 + 素材消耗」摘要条（2026-12-18：放在步骤区**里面**，跟着步骤一起折叠） */
+function summaryBlock(res, ctx) {
+    const sum = buildResultSummary(res, ctx && ctx.cond ? ctx.cond.material : null);
+    const wrap = make('div', 'calc-plan-summary');
+
+    const row1 = make('div', 'calc-sum-row');
+    row1.appendChild(make('span', 'calc-sum-label', '附魔结果'));
+    const body1 = make('span', 'calc-sum-body');
+    appendProps(body1, sum.attrs);
+    row1.appendChild(body1);
+    wrap.appendChild(row1);
+
+    if (sum.materials.length) {
+        const row2 = make('div', 'calc-sum-row');
+        row2.appendChild(make('span', 'calc-sum-label', '素材消耗'));
+        const body2 = make('span', 'calc-sum-body');
+        for (const m of sum.materials) body2.appendChild(make('span', 'calc-mat', `${m.name} ${m.value}`));
+        row2.appendChild(body2);
+        row2.appendChild(make('span', 'calc-sum-total', `合计 ${sum.total}`));
+        wrap.appendChild(row2);
+    }
+    return wrap;
+}
+
 /**
  * 步骤区：**不用表格**，一行一步（用户 2026-12-16 定的形态），但把「一行 = 一个纯文本」换成
  * **结构化行**（2026-12-18）—— `<pre>` 里做不了任何行级样式：
  *   · 步号 / 内容 / 剩余潜力（右对齐成一列）
  *   · 负属性（退潜）红字 + 虚线下划线
  *   · 「分次附」行：浅底 + 左侧色条 + 徽章
+ *   · 顶部「附魔结果 / 素材消耗」摘要（跟步骤一起折叠，所以不占额外版面）
  * 步骤文本本身（复制公式 / 导出）仍走 `buildStepsText()` / `buildFormulaText()`，一字未改。
  */
-function planBlock(res, expanded) {
+function planBlock(res, expanded, ctx) {
     // 最优的那套方案默认把步骤摊开（用户 2026-12-16）；其余候选默认收起
     const box = make('div', expanded ? 'calc-plan-block' : 'calc-plan-block is-hidden');
+    const panel = make('div', 'calc-plan-box');
+    panel.appendChild(summaryBlock(res, ctx));
     const { rows } = buildStepLines(res);
     const list = make('ol', 'calc-plan-text calc-plan');
     for (const row of rows) {
@@ -58,7 +85,8 @@ function planBlock(res, expanded) {
         li.appendChild(make('span', 'calc-step-pt', row.pt === null ? '' : `${row.pt}pt`));
         list.appendChild(li);
     }
-    box.appendChild(list);
+    panel.appendChild(list);
+    box.appendChild(panel);
 
     const R = (res && Number.isFinite(res.R)) ? res.R : null;
     box.appendChild(make('p',
@@ -130,7 +158,7 @@ function planCard({ res, negatives, rank, isBest, expanded, ctx }) {
     card.appendChild(negLine);
 
     const startOpen = expanded === undefined ? !!isBest : !!expanded;
-    const plan = planBlock(res, startOpen);
+    const plan = planBlock(res, startOpen, ctx);
     const actions = make('div', 'calc-card-actions');
     const toggle = make('button', 'calc-mini-btn', startOpen ? '收起步骤' : '查看步骤');
     toggle.type = 'button';
