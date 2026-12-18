@@ -281,6 +281,12 @@ body:has(> .EnchantmentCalculatorDiv) {
     padding: 9px 12px;
     font-size: 15px;
     font-family: inherit;
+    /* ⚠ 2026-12-18：行高 / 盒模型必须写死 —— wiki 页面加载了 Bootstrap 3，
+       `input { line-height: inherit }` 会把行高变成 24px（本地是 normal）、
+       `*, *:before, *:after { box-sizing: border-box }` 也让尺寸算法和本地不一样
+       ⇒ 数值框里的数字看起来偏大、按钮 padding 也被抹成 0（线上实测） */
+    line-height: 1.4;
+    box-sizing: border-box;
     color: var(--es-text);
     background-color: #fff;
     border: 1px solid var(--es-border-strong);
@@ -569,6 +575,10 @@ body:has(> .EnchantmentCalculatorDiv) {
     line-height: 1;
     font-family: inherit;
     font-weight: 700;
+    /* ⚠ 2026-12-18：显式 0 内边距 —— 本地浏览器默认给 `<button>` 1px 6px、wiki 上被抹成 0，
+       两边 ＋/− 的大小对不上（线上实测：wiki 里 0px） */
+    padding: 0;
+    box-sizing: border-box;
     color: var(--es-primary-text);
     background-color: var(--es-primary-soft);
     border: 1px solid var(--es-primary-border);
@@ -634,6 +644,9 @@ body:has(> .EnchantmentCalculatorDiv) {
     font-size: 19px;
     line-height: 1;
     font-family: inherit;
+    /* 同 .calc-attr-step：显式 0 内边距，避免本地/wiki 两边按钮大小不一致 */
+    padding: 0;
+    box-sizing: border-box;
     color: var(--es-danger);
     background-color: var(--es-danger-soft);
     border: 1px solid var(--es-danger-border);
@@ -651,6 +664,15 @@ body:has(> .EnchantmentCalculatorDiv) {
     font-size: 12px;
     color: var(--es-text-3);
     margin: -4px 0 0;
+    /* ⚠ 2026-12-18：取值范围**平时不占行**（每行省 ~23px，手机端 4 条属性省 ~100px）。
+       只有两种情况显示：① 报错（`is-bad`，文字变红）② 该行输入框正在聚焦（`.calc-attr-row.is-focus`）。
+       平时想知道范围：数值框的 `title`（桌面悬停）/ 聚焦时自动显示（手机点一下也看得到）。 */
+    display: none;
+}
+
+.EnchantmentCalculatorDiv .calc-attr-hint.is-bad,
+.EnchantmentCalculatorDiv .calc-attr-row.is-focus .calc-attr-hint {
+    display: block;
 }
 
 .EnchantmentCalculatorDiv .calc-attr-hint.is-bad {

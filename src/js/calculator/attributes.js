@@ -183,6 +183,10 @@ export function addAttrRow(container, kind, propId, init = {}, getLevel = () => 
         refreshRow(row, kind, getLevel());
         if (onChange) onChange();
     });
+    // 2026-12-18：「取值范围」平时不占行（CSS 里 `display:none`），聚焦这一行的输入框时才显示
+    //   ⇒ 手机上点一下数值框就看得到范围；桌面端还可以直接把鼠标停在数值框上看 `title`
+    input.addEventListener('focus', () => row.classList.add('is-focus'));
+    input.addEventListener('blur', () => row.classList.remove('is-focus'));
     // ⚠ 符号翻转只在**离开输入框**（change）时才搬行 —— 打字过程中搬的话，输入框被重建、
     //   光标丢失，剩下的字符就打不下去了（用户 2026-12-16 要"变成负数自动进负属性"，这里要手感）
     input.addEventListener('change', () => maybeFlip());
@@ -251,7 +255,8 @@ export function renderEmptyNotice(container, kind) {
 export function updateHint(row, level, kind) {
     const hint = row.querySelector('.calc-attr-hint');
     const id = rowPropId(row);
-    const raw = row.querySelector('.calc-attr-num').value.trim();
+    const input = row.querySelector('.calc-attr-num');
+    const raw = input.value.trim();
     hint.className = 'calc-attr-hint';
     const prop = PM[id];
     if (!prop) { hint.textContent = ''; return; }
@@ -260,6 +265,8 @@ export function updateHint(row, level, kind) {
     const mnA = attrNumToActualNum(prop, rg.mn), mxA = attrNumToActualNum(prop, rg.mx);
     const suffix = prop.isPercentage ? '%' : '';
     const rangeText = `取值范围 ${mnA}${suffix} ~ ${mxA > 0 ? '+' : ''}${mxA}${suffix}`;
+    // 2026-12-18：范围这行平时不显示（见 CSS）⇒ 挂到数值框的 title 上，桌面端悬停也能看到
+    input.title = rangeText;
 
     if (kind === 'neg' && rg.mn >= 0) {
         hint.className = 'calc-attr-hint is-bad';
