@@ -89,14 +89,20 @@ export function runScene1({ target, cfg, strategies, maxAttrs, materialFirst, yi
 /**
  * 场景2：求「能做到 100% 稳附」的最小初始潜力
  * （口径固定：requireR = 100）
+ * ⚠ 返回的方案按场景① 的「优化策略」挑（`materialFirst` ⇒ `requireR=100 + cfg.matOn`，
+ *   否则 `requireR=Infinity`）—— 否则同一道题在场景② 贴 2 步 / R=149%、
+ *   在场景①（仍优化成功率）却是 21 步 / R=153%，看起来像"两边答案不一样"（用户 2026-12-18）
  */
-export function runScene2({ target, cfgBase, strategies, maxAttrs, yieldFn, onProgress, onLog, p0Max }) {
+export function runScene2({ target, cfgBase, strategies, maxAttrs, yieldFn, onProgress, onLog, p0Max, materialFirst }) {
     clearSolveCache();
     return minInitialPotentialAsync(target, cfgBase, {
         strategies,
         maxAttrs,
         maxPerGroup: 4,
         p0Max: p0Max ?? P0_MAX,
+        planRequireR: materialFirst ? 100 : Infinity,   // 与「优化策略」单选一致
+        planMatOn: materialFirst === true,
+        topK: SCENE1_TOP_K,     // 精算候选数与场景1 一致 ⇒ 两边挑出来的是同一套方案
         yieldFn,
         onProgress,
         onLog,                  // 计算过程的事件（界面「计算过程」日志）

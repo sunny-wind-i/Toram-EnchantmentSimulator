@@ -70,10 +70,10 @@
                 <p class="calc-hint calc-level-warn is-hidden" id="calcLevelWarn" role="status" aria-live="polite"></p>
             </div>
 
-            <!-- 优化策略（单选、必选；场景② 固定按「到 100% 即可」反推最小初始潜力，所以那里隐藏） -->
+            <!-- 优化策略（单选、必选。场景② 也显示：最小初始潜力本身与它无关，但摊出来的方案按它挑 —— 用户 2026-12-18） -->
             <div class="calc-block" id="calcOptimizeBlock">
                 <h2 class="calc-block-title">优化策略</h2>
-                <p class="calc-hint calc-hint-top">成功率达到 100% 后，继续按哪种目标优化方案。「素材优先」用到「初始条件」右上角的「角色设定」。</p>
+                <p class="calc-hint calc-hint-top">成功率达到 100% 后，继续按哪种目标优化方案（② 求最小初始潜力时，按它挑选该潜力处的方案）。「素材优先」用到「初始条件」右上角的「角色设定」。</p>
                 <div class="calc-optimize" id="calcOptimize">
                     <label class="calc-opt-item">
                         <input type="radio" name="calcOptimize" id="calcOptimizeRate" value="rate" required checked>

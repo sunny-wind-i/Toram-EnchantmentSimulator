@@ -34,6 +34,16 @@
      （单条成功率 > 0 的方案），就把它当成结果返回 —— `ok: true` + `stable: false` +
      `upperBound: p0Max`、`res/negatives` 就是上限处的最佳方案；`note` 里写明"不能稳附"。
      连可行解都没有才返回 `ok: false`。
+
+   ★ **摊出来的那套方案要跟场景1 的「优化策略」对齐（用户 2026-12-18 实测）**：
+     `minP₀` 只由谓词「是否存在 R ≥ 100 的方案」决定，与优化目标无关；
+     但"具体贴哪套方案"两个场景必须同一口径，否则同一道题在
+     场景② 得到 2 步 / R=149% 的方案、在场景① 选「仍优化成功率」却得到 21 步 / R=153%
+     （两者目标不同，不是矛盾 —— 但用户看到的就是"两边答案不一样"）。
+     ⇒ 收尾时按 `opts.planRequireR`（`Infinity` = R 优先线，`100` = 稳附即可线）与
+       `opts.planMatOn`（`true` = 素材优先线）再跑一次 `chooseNegatives` 挑方案：
+       这样场景② 给出的方案 = 场景① 在同一个 P₀、同一种「优化策略」下给出的方案。
+       「上限处的最佳方案」兜底用同一口径。
    ============================================================================ */
 import { solve, LAMBDA } from './enchantSolver.js';
 import { chooseNegatives, chooseNegativesAsync, candidateSets, DEFAULT_STRATEGIES, solveMemo } from './negStrategy.js';
@@ -73,8 +83,8 @@ export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的�
         softBan: false, maxAuto: opts.maxAuto,   // 备用属性不再从池子里剔掉（2026-12-16）
     });
     const cheapFalse = (p0) => sets.every(s => !passNecessary(s.target, cfgBase, p0));
-    const searchOpts = (tk, earlyExit = true) => ({
-        strategies, requireR: 100, topN: 1, topK: tk, earlyExit,
+    const searchOpts = (tk, earlyExit = true, requireR = 100) => ({
+        strategies, requireR, topN: 1, topK: tk, earlyExit,
         maxAttrs: opts.maxAttrs ?? 8, maxPerGroup: opts.maxPerGroup ?? 4,
         maxAuto: opts.maxAuto, softBan: false,
         cache: opts.cache !== false,
@@ -92,6 +102,19 @@ export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的�
     return { bad: null, strategies, mkCfg, sets, cheapFalse, searchOpts, predList, verifyList };
 }
 
+/* ============================ 收尾方案的口径（与场景1「优化策略」一致） ============================ */
+/**
+ * 收尾挑方案用的 `(cfg, opts)`：
+ *   · `opts.planRequireR` —— `Infinity`（成功率达到 100% 后仍优化成功率）/ `100`（稳附即可），默认 `100`
+ *   · `opts.planMatOn`    —— `true` = 素材优先线（`cfg.matOn` ⇒ 排序键多一档「−总素材消耗」）
+ * ⚠ 只影响"贴哪套方案"，不影响 `minP₀`（那是谓词定的）。
+ */
+function planCfgOpts(ctx, p0, o = {}) {
+    const requireR = o.planRequireR ?? 100;
+    const cfg = { ...ctx.mkCfg(p0), matOn: o.planMatOn === true };
+    return { cfg, opts: { ...ctx.searchOpts(o.topK ?? 8, false), requireR } };
+}
+
 /* ============================ 上限处的最佳方案（兜底） ============================ */
 /**
  * 上限之内做不到 100% 时，求 P₀ = 上限处的**最佳方案**（只要单条成功率 > 0 就算"可行解"）。
@@ -99,14 +122,16 @@ export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的�
  * ⚠ 这里只是"尽力给一套"，不参与二分判定 ⇒ 用 `chooseNegatives` 的 P₀ 相关排名没问题。
  * @returns {{res:Object, negatives:Object}|null} 连可行解都没有时返回 null
  */
-function bestAtLimitSync(target, ctx, p0Max, topK) {
-    const rr = chooseNegatives(target, ctx.mkCfg(p0Max), ctx.searchOpts(topK, false));
+function bestAtLimitSync(target, ctx, p0Max, o = {}) {
+    const po = planCfgOpts(ctx, p0Max, o);
+    const rr = chooseNegatives(target, po.cfg, po.opts);
     return rr.ok && rr.best && rr.best.res && rr.best.res.R > 0
         ? { res: rr.best.res, negatives: rr.best.negatives, solved: rr.solved ?? 0 }
         : null;
 }
-async function bestAtLimitAsync(target, ctx, p0Max, topK, tick) {
-    const rr = await chooseNegativesAsync(target, ctx.mkCfg(p0Max), { ...ctx.searchOpts(topK, false), yieldFn: tick });
+async function bestAtLimitAsync(target, ctx, p0Max, o = {}, tick) {
+    const po = planCfgOpts(ctx, p0Max, o);
+    const rr = await chooseNegativesAsync(target, po.cfg, { ...po.opts, yieldFn: tick });
     return rr.ok && rr.best && rr.best.res && rr.best.res.R > 0
         ? { res: rr.best.res, negatives: rr.best.negatives, solved: rr.solved ?? 0 }
         : null;
@@ -197,7 +222,8 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
     let r = search(p0Max);
     if (!r.ok) {
         // 上限之内到不了 100%：退一步找上限处的**可行解**（单条成功率 > 0）—— 有就照样作为结果返回
-        const best = limitBest || bestAtLimitSync(target, ctx, p0Max, opts.topK ?? 8);
+        // ⚠ 先按「优化策略」的口径找一遍（与场景① 一致）；它给不出可行解时再用探针顺手记下的那套
+        const best = bestAtLimitSync(target, ctx, p0Max, opts) || limitBest;
         if (!best) return { ok: false, probes, note: noSolutionNote(p0Max) };
         probes += best.solved || 0;
         return notStableResult({ target, p0Max, best, probes });
@@ -221,11 +247,13 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
         }
     } else verified = true;
 
-    // 收尾要一份方案：先按"名单里 minP₀ 上最好的一套"挑（命中过的走缓存；没算过的补 1 次 solve）
+    // 收尾要一份方案：按「优化策略」的口径（`planRequireR` / `planMatOn`）在 minP₀ 上再挑一遍
+    //   ⇒ 与场景① 在同一 P₀、同一优化策略下给出的方案一致；跑不动（或 R < 100）才退回固定名单里挑
     let res = null, negatives = r.goodNeg;
-    if (opts.refinePlan) {
-        const rr = chooseNegatives(target, ctx.mkCfg(r.minP0), { ...ctx.searchOpts(opts.topK ?? 8, false) });
-        if (rr.ok && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
+    if (opts.refinePlan !== false) {
+        const po = planCfgOpts(ctx, r.minP0, opts);
+        const rr = chooseNegatives(target, po.cfg, po.opts);
+        if (rr.ok && rr.best && rr.best.res && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
     }
     if (!res && opts.polish !== false && r.list) {
         for (const c of r.list) {
@@ -337,7 +365,8 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     if (!r.ok) {
         // 上限之内到不了 100%：退一步找上限处的**可行解**（单条成功率 > 0）—— 有就照样作为结果返回
         emit(probeEstimate, `上限 P₀=${p0Max} 处找最佳可行方案`);
-        const best = limitBest || await bestAtLimitAsync(target, ctx, p0Max, opts.topK ?? 8, tick);
+        // ⚠ 先按「优化策略」的口径找一遍（与场景① 一致）；它给不出可行解时再用探针顺手记下的那套
+        const best = (await bestAtLimitAsync(target, ctx, p0Max, opts, tick)) || limitBest;
         if (!best) {
             onLog({ type: 'no-feasible', p0Max });
             return { ok: false, probes, note: noSolutionNote(p0Max) };
@@ -375,11 +404,14 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
         }
     } else verified = true;
 
-    // 收尾要一份方案：先按"名单里 minP₀ 上最好的一套"挑（命中过的走缓存；没算过的补 1 次 solve）
+    // 收尾要一份方案：按「优化策略」的口径（`planRequireR` / `planMatOn`）在 minP₀ 上再挑一遍
+    //   ⇒ 与场景① 在同一 P₀、同一优化策略下给出的方案一致；跑不动（或 R < 100）才退回固定名单里挑
     let res = null, negatives = r.goodNeg;
-    if (opts.refinePlan) {
-        const rr = await chooseNegativesAsync(target, ctx.mkCfg(r.minP0), { ...ctx.searchOpts(opts.topK ?? 8, false), yieldFn: tick });
-        if (rr.ok && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
+    if (opts.refinePlan !== false) {
+        emit(probeEstimate, `在 P₀=${r.minP0} 处挑选方案`);
+        const po = planCfgOpts(ctx, r.minP0, opts);
+        const rr = await chooseNegativesAsync(target, po.cfg, { ...po.opts, yieldFn: tick });
+        if (rr.ok && rr.best && rr.best.res && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
     }
     if (!res && opts.polish !== false && r.list) {
         emit(probeEstimate, `在 P₀=${r.minP0} 处挑选方案`);

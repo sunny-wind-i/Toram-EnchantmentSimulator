@@ -26,7 +26,7 @@ const STRATEGY_ORDER = ['general', 'noDoubleResist', 'physical', 'magical', 'noM
 const MODE_HINT = {
     scene1: '输入正属性，自动选择负属性退潜，给出成功率最高的方案。负属性可留空、部分指定或全部指定。',
     // 场景② 的搜索上限可配置（用户 2026-12-18）⇒ 这句要跟着输入框里的值走，所以是函数不是字符串
-    scene2: () => `输入正属性，反推达到 100% 稳附所需的最小初始潜力（搜索范围 1 ~ ${getP0Max()}）。`,
+    scene2: () => `输入正属性，反推达到 100% 稳附所需的最小初始潜力（搜索范围 1 ~ ${getP0Max()}）。给出的方案按「优化策略」挑选。`,
 };
 
 /** 场景②「潜力搜索上限」：读输入框（默认 200，夹到 1 ~ P0_MAX_LIMIT） */
@@ -360,14 +360,14 @@ function initModeSwitch() {
             btn.setAttribute('aria-selected', on_ ? 'true' : 'false');
         }
         if (hint) hint.textContent = modeHintText(mode);
-        // 场景2 里初始潜力是「未知数」，输入框和「优化策略」都没意义（那里固定按「到 100% 即可」反推）
+        // 场景2 里初始潜力是「未知数」，输入框没意义（反推的就是它）
         const p0Field = el('calcP0Field');
         if (p0Field) p0Field.classList.toggle('is-hidden', mode === 'scene2');
         // 反过来：场景② 才显示「潜力搜索上限」（用户 2026-12-18）
         const p0MaxField = el('calcP0MaxField');
         if (p0MaxField) p0MaxField.classList.toggle('is-hidden', mode !== 'scene2');
-        const optimizeBlock = el('calcOptimizeBlock');
-        if (optimizeBlock) optimizeBlock.classList.toggle('is-hidden', mode === 'scene2');
+        // ⚠「优化策略」在场景② **也显示**（用户 2026-12-18）：最小初始潜力本身与它无关，
+        //   但摊出来的那套方案按它挑 ⇒ 和场景① 在同一 P₀、同一策略下给出的是同一套方案
         setStatus('', false);
     };
     on(el('calcModeScene1'), 'click', () => { apply('scene1'); persistSettings(); });
@@ -1029,6 +1029,7 @@ async function run() {
                 strategies: input.strategies,
                 maxAttrs: input.maxAttrs,
                 p0Max,
+                materialFirst: input.materialFirst,   // 摊出来的方案按同一个「优化策略」口径挑
                 yieldFn,
                 onProgress,
                 onLog: traceScene2Event,      // 二分探针、区间收窄、自检 → 一行行写进「详细过程」
