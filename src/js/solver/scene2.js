@@ -11,13 +11,24 @@
      ② **闭式夹逼**：下界 T5 `P₀ ≥ C/λ − M·G`；上界 = T4 的逆 `P₀ ≥ trunc(M(C−G))/λ ⇒ 一步稳附`。
      ③ 判据必须用 `R >= 100`，**不能用 `ok`**。
 
+   ★★ **谓词的候选名单必须与 P₀ 无关**（用户 2026-12-18 实测 bug）：
+     原来每次探针都调 `chooseNegatives(P₀=…)`，而它的候选排名**依赖当前 P₀**
+     （代理分是"按这个 P₀ 造一遍方案再模拟"，dump 闭式估计里也有 P₀）
+     ⇒ 同一个 P₀ 在不同搜索上限下可能一次判"可行"、一次判"不可行"：
+     实测 暴伤+12%｜暴击+31｜原属性｜对火+23% 这题，上限 200 得 **min P₀ = 1**、上限 500 得 **33**
+     （同一 P₀=1 一处有一处没有 ⇒ 违背"低潜力可行则高潜力必可行"）。
+     ⇒ 现在**只枚举一次候选集**（`candidateSets`，本来就与 P₀ 无关），按与 P₀ 无关的闭式上界
+       `dump∞ = 160 + 230·(1 + trunc(M_all·G))`（"把潜力压到 1、末步全押"的极限 R，越大越有潜力）排序，
+       取前 `predK` 个作为**整轮搜索都用同一份**的候选名单；自检用更宽的一份 `verifyK`。
+       于是「谓词结果」只由（名单, P₀）决定 ⇒ 不随搜索上限变化，也不再依赖路径。
+       实测该题：dump∞ 第 1 名在 P₀=1 就到 119%、第 2 名 149% ⇒ 任何上限都给出 min P₀ = 1。
+
    成本控制（都是"只影响速度、不影响结论"的做法）：
-     · 缓存"已知可用的负属性集"：它在这之上都可行（单调性）⇒ 后续探针只要 1 次 solve
-     · `earlyExit`：谓词只看"有没有一个候选能到 100%"，有一个就停
+     · 「上次命中的那套负属性」先试（单调性：在更大 P₀ 上可行 ⇒ 在这里也可行）⇒ 后续探针 1 次 solve
      · 候选集全部被 T5/T7 判死 ⇒ 直接否，不用精算
-     · 并行版 `minInitialPotentialAsync`：慢探针里 topK 个候选并行精算
-     · **答案自检**：最后拿更大的 topK 复核 `minP₀−1` 真的做不到 100%（谓词依赖启发式，
-       万一假阴性会把答案算大 —— 自检能发现并自动重搜）
+     · 候选名单里逐个 solve、命中就停
+     · 异步版 `minInitialPotentialAsync`：每个候选前 `await yieldFn()` 让出主线程
+     · **答案自检**：用更宽的名单（`verifyK`）复核 `minP₀−1`，能发现"名单不够宽"导致的假阴性并重搜
 
    **上限之内到不了 100% 怎么办（用户 2026-12-18）**：只要在 P₀ = 上限处**存在可行解**
      （单条成功率 > 0 的方案），就把它当成结果返回 —— `ok: true` + `stable: false` +
@@ -39,7 +50,19 @@ export function passNecessary(target, cfg, P0) {
         : C <= P0 + M * G + 1 / M;                                                // T7
 }
 
-/** 公共准备：校验 + 候选集（与 P₀ 无关，只枚举一次）+ 判死函数 */
+/**
+ * 与 P₀ 无关的候选排序键：`dump∞` = "把潜力压到 1、末步一次性放进全部负属性 + 剩余正消耗" 的极限单条成功率
+ * （和 `negStrategy` 里 `dumpEstimate` 的 P₀→∞ 项同一个式子）。只用来排序，不参与判定。
+ */
+function dumpInfOf(target, cfgBase, set) {
+    let G = 0;
+    for (const [id, v] of Object.entries(target)) if (v < 0) G += -phi(id, v, cfgBase.eq);
+    for (const [id, v] of Object.entries(set.negatives || {})) G += -phi(id, v, cfgBase.eq);
+    const M = multiplierFast(Object.keys(set.target));
+    return 160 + 230 * (1 + Math.trunc(M * G));
+}
+
+/** 公共准备：校验 + 候选集（与 P₀ 无关，只枚举一次）+ 判死函数 + **固定候选名单** */
 export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的并行版要复用它
     const bad = checkTarget(target, cfgBase);
     if (bad) return { bad };
@@ -56,21 +79,31 @@ export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的�
         maxAuto: opts.maxAuto, softBan: false,
         cache: opts.cache !== false,
     });
-    return { bad: null, strategies, mkCfg, sets, cheapFalse, searchOpts };
+
+    // ★ 固定候选名单（见文件头说明）：按与 P₀ 无关的 dump∞ 降序，同分保持枚举顺序
+    const predK = Math.max(1, opts.predK ?? 8);
+    const verifyK = Math.max(predK, opts.verifyK ?? 16);
+    const ranked = sets
+        .map((s, i) => ({ negatives: s.negatives, target: s.target, i, score: dumpInfOf(target, cfgBase, s) }))
+        .sort((a, b) => (b.score - a.score) || (a.i - b.i));
+    const predList = ranked.slice(0, predK);
+    const verifyList = ranked.slice(0, verifyK);
+
+    return { bad: null, strategies, mkCfg, sets, cheapFalse, searchOpts, predList, verifyList };
 }
 
 /* ============================ 上限处的最佳方案（兜底） ============================ */
 /**
  * 上限之内做不到 100% 时，求 P₀ = 上限处的**最佳方案**（只要单条成功率 > 0 就算"可行解"）。
  * `chooseNegatives` 的目标函数在 R < 100 时第一档就是 R（`min(R, needR) = R`）⇒ 它给的 best 就是 R 最大的那套。
+ * ⚠ 这里只是"尽力给一套"，不参与二分判定 ⇒ 用 `chooseNegatives` 的 P₀ 相关排名没问题。
  * @returns {{res:Object, negatives:Object}|null} 连可行解都没有时返回 null
  */
 function bestAtLimitSync(target, ctx, p0Max, topK) {
     const rr = chooseNegatives(target, ctx.mkCfg(p0Max), ctx.searchOpts(topK, false));
-    const out = rr.ok && rr.best && rr.best.res && rr.best.res.R > 0
+    return rr.ok && rr.best && rr.best.res && rr.best.res.R > 0
         ? { res: rr.best.res, negatives: rr.best.negatives, solved: rr.solved ?? 0 }
         : null;
-    return out;
 }
 async function bestAtLimitAsync(target, ctx, p0Max, topK, tick) {
     const rr = await chooseNegativesAsync(target, ctx.mkCfg(p0Max), { ...ctx.searchOpts(topK, false), yieldFn: tick });
@@ -92,48 +125,76 @@ function noSolutionNote(p0Max) {
     return `初始潜力 ${p0Max} 内没有可行方案（连单条成功率 > 0 的方案也不存在）`;
 }
 
+/** 目标函数比较（与 negStrategy 的 keyOf 同口径）：[min(R, 100), −步数, R] 字典序，a 更好返回 true */
+function betterResult(a, b) {
+    if (!b) return true;
+    if (!a) return false;
+    const ka = [Math.min(a.R, 100), -a.N, a.R];
+    const kb = [Math.min(b.R, 100), -b.N, b.R];
+    for (let i = 0; i < 3; i++) {
+        if (ka[i] !== kb[i]) return ka[i] > kb[i];
+    }
+    return false;
+}
+
 /* ============================ 同步版 ============================ */
 export function minInitialPotential(target, cfgBase, opts = {}) {
     const { p0Max = 200, verbose = false } = opts;
     const ctx = prepare(target, cfgBase, opts);
     if (ctx.bad) return { ok: false, note: `给定目标不合法：${ctx.bad}` };
     let probes = 0;
-    // 上限那一探（真跑了 chooseNegatives）顺手记下最佳方案：到不了 100% 时直接拿它当兜底结果，不用再算一遍
+    // 上限那一探顺手记下「上限处 R>0 的最佳方案」：到不了 100% 时直接拿它兜底（不用再跑一遍）
     let limitBest = null;
 
-    const trySet = (p0, neg) => {
-        const r = solveMemo({ ...target, ...neg }, ctx.mkCfg(p0), { requireR: 100 });
+    const solveSet = (p0, neg) => {
         probes++;
+        return solveMemo({ ...target, ...neg }, ctx.mkCfg(p0), { requireR: 100 });
+    };
+    const trySet = (p0, neg) => {
+        const r = solveSet(p0, neg);
         return r.ok && r.R >= 100 ? r : null;
     };
+    /** 在上限处顺便记下最好的一套（给"到不了 100%"的兜底用） */
+    const noteLimit = (p0, neg, r) => {
+        if (p0 !== p0Max || !r || !r.ok || !(r.R > 0)) return;
+        if (!limitBest || betterResult(r, limitBest.res)) limitBest = { res: r, negatives: neg, solved: 0 };
+    };
 
-    /** 一轮二分（用 topK = tk，上界 hiCap）；返回 {ok, minP0, goodNeg} */
-    const search = (tk, hiCap) => {
-        let goodNeg = null;
+    /** 一轮二分（上界 hiCap、候选名单 list、可带种子）；返回 {ok, minP0, goodNeg, list} */
+    const search = (hiCap, seedNeg = null, list = ctx.predList) => {
+        let goodNeg = seedNeg;
         const pred = (p0) => {
-            if (goodNeg !== null && trySet(p0, goodNeg)) return true;             // ① 复用已知可用集合
-            if (ctx.cheapFalse(p0)) { if (verbose) console.log(`    P₀=${p0}: T5/T7 全判死`); return false; }
-            const r = chooseNegatives(target, ctx.mkCfg(p0), ctx.searchOpts(tk));
-            probes += r.solved ?? 0;
-            if (verbose) console.log(`    P₀=${p0}: chooseNegatives${r.ok ? ' → ' + r.best.res.R + '%' : ' 无解'}`);
-            if (p0 === p0Max && !limitBest && r.ok && r.best && r.best.res && r.best.res.R > 0) {
-                limitBest = { res: r.best.res, negatives: r.best.negatives, solved: 0 };
+            // ① 上次命中的那套先试（单调性）⇒ 1 次 solve
+            if (goodNeg !== null) {
+                const hit = trySet(p0, goodNeg);
+                if (hit) return true;
             }
-            if (r.ok && r.best.res.R >= 100) { goodNeg = r.best.negatives; return true; }
+            // ② T5/T7 必要条件全判死 ⇒ 直接否（不算）
+            if (ctx.cheapFalse(p0)) { if (verbose) console.log(`    P₀=${p0}: T5/T7 全判死`); return false; }
+            // ③ 固定候选名单逐个 solve，命中就停（**名单与 P₀ 无关** ⇒ 结果不随搜索上限漂移）
+            for (const c of list) {
+                const r = solveSet(p0, c.negatives);
+                noteLimit(p0, c.negatives, r);
+                if (r.ok && r.R >= 100) {
+                    if (verbose) console.log(`    P₀=${p0}: 名单命中 → ${r.R}%（${r.N} 步）`);
+                    goodNeg = c.negatives;
+                    return true;
+                }
+            }
             return false;
         };
         if (!pred(hiCap)) return { ok: false };
-        if (pred(1)) return { ok: true, minP0: 1, goodNeg };
+        if (pred(1)) return { ok: true, minP0: 1, goodNeg, list };
         let lo = 1, hi = hiCap;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
             if (verbose) console.log(`  二分 [${lo}, ${hi}] mid=${mid}`);
             if (pred(mid)) hi = mid; else lo = mid + 1;
         }
-        return { ok: true, minP0: lo, goodNeg };
+        return { ok: true, minP0: lo, goodNeg, list };
     };
 
-    let r = search(opts.topK ?? 8, p0Max);
+    let r = search(p0Max);
     if (!r.ok) {
         // 上限之内到不了 100%：退一步找上限处的**可行解**（单条成功率 > 0）—— 有就照样作为结果返回
         const best = limitBest || bestAtLimitSync(target, ctx, p0Max, opts.topK ?? 8);
@@ -142,27 +203,35 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
         return notStableResult({ target, p0Max, best, probes });
     }
 
-    // **答案自检**：用更大的 topK（不早退）复核 minP₀−1 是否真的做不到 100%
+    // **答案自检**：用更宽的名单（verifyList）复核 minP₀−1 —— 名单不够宽导致假阴性时自动重搜
     let verified = r.minP0 === 1;      // P₀=1 时不可能更小，天然已验证
     if (opts.verify !== false && r.minP0 > 1) {
-        const strong = opts.verifyTopK ?? 16;
         for (let round = 0; round < 2; round++) {
-            const chk = chooseNegatives(target, ctx.mkCfg(r.minP0 - 1), ctx.searchOpts(strong, false));
-            probes += chk.solved ?? 0;
-            if (chk.ok && chk.best.res.R >= 100) {           // 漏了！→ 用大 topK 重搜
-                if (verbose) console.log(`  ⚠ 自检发现 minP₀−1=${r.minP0 - 1} 竟然可行（topK=${strong}）→ 重搜`);
-                const r2 = search(strong, r.minP0 - 1);
+            if (r.minP0 <= 1) { verified = true; break; }
+            let hitNeg = null;
+            for (const c of ctx.verifyList) {
+                if (trySet(r.minP0 - 1, c.negatives)) { hitNeg = c.negatives; break; }
+            }
+            if (hitNeg) {                                  // 更宽的名单在 minP₀−1 上也能成 → 用宽名单重搜
+                if (verbose) console.log(`  ⚠ 自检发现 minP₀−1=${r.minP0 - 1} 可行（宽名单）→ 重搜`);
+                const r2 = search(r.minP0 - 1, hitNeg, ctx.verifyList);
                 if (r2.ok) { r = r2; continue; }
             } else verified = true;
             break;
         }
     } else verified = true;
 
-    // 最后要一份方案（默认直接用"已知可用"的那套，1 次 solve；要本 P₀ 下最优再开 refinePlan）
+    // 收尾要一份方案：先按"名单里 minP₀ 上最好的一套"挑（命中过的走缓存；没算过的补 1 次 solve）
     let res = null, negatives = r.goodNeg;
     if (opts.refinePlan) {
         const rr = chooseNegatives(target, ctx.mkCfg(r.minP0), { ...ctx.searchOpts(opts.topK ?? 8, false) });
         if (rr.ok && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
+    }
+    if (!res && opts.polish !== false && r.list) {
+        for (const c of r.list) {
+            const rr = trySet(r.minP0, c.negatives);
+            if (rr && betterResult(rr, res)) { res = rr; negatives = c.negatives; }
+        }
     }
     if (!res && r.goodNeg !== null) res = trySet(r.minP0, r.goodNeg);
     if (!res) return { ok: false, probes, note: `在 P₀=${r.minP0} 上求解失败` };
@@ -177,13 +246,13 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
 /**
  * `minInitialPotential` 的异步版：每个探针之间、以及探针内部"每解一个候选"之前
  * 都会 `await opts.yieldFn()` 让出主线程 —— 界面不会整段冻住（最长卡顿 = 一次 `solve`，约 0.6~1.4 s）。
- * 逻辑与同步版**完全一致**（同样的二分、同样的谓词、同样的自检）。
+ * 逻辑与同步版**完全一致**（同样的二分、同样的谓词、同样的自检、同一份固定名单）。
  * @param {Object} [opts.yieldFn]    () => Promise
  * @param {Object} [opts.onProgress] (done, total, phase) => void —— 进度条用
  * @param {Function} [opts.onLog]    (event) => void —— 「计算过程」逐条记录（界面把它写成可见的日志）
- *   event：{type:'probe-start', p0}（开始试这个 P₀）· {type:'probe', p0, ok, R, N, via:'search'|'cache'|'necessary'}
- *          {type:'bracket', lo, hi, mid}（二分区间的下一步）· {type:'selfcheck-start', p0, topK}
- *          {type:'selfcheck', p0, ok}（答案自检的结果）· {type:'restart', round, topK}
+ *   event：{type:'probe-start', p0}（开始试这个 P₀）· {type:'probe', p0, ok, R, N, via:'cache'|'necessary'|'list'}
+ *          {type:'bracket', lo, hi, mid}（二分区间的下一步）· {type:'selfcheck-start', p0}
+ *          {type:'selfcheck', p0, ok}（答案自检的结果）· {type:'restart', round}
  */
 export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     const { p0Max = 200, verbose = false } = opts;
@@ -193,7 +262,7 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     const onProgress = opts.onProgress || (() => {});
     const onLog = opts.onLog || (() => {});
     let probes = 0;
-    // 上限那一探（真跑了 chooseNegativesAsync）顺手记下的最佳方案 → 到不了 100% 时当兜底结果
+    // 上限那一探顺手记下的「上限处 R>0 最佳方案」→ 到不了 100% 时当兜底结果
     let limitBest = null;
 
     // ── 进度条的口径（用户 2026-12-16：只报「试哪个 P₀」太干，进度条也几乎不动） ──
@@ -203,17 +272,22 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     let probeNo = 0;
     const emit = (done, phase) => onProgress(Math.min(done, probeEstimate), probeEstimate, phase);
 
-    const trySet = (p0, neg) => {
-        const r = solveMemo({ ...target, ...neg }, ctx.mkCfg(p0), { requireR: 100 });
+    const solveSet = (p0, neg) => {
         probes++;
+        return solveMemo({ ...target, ...neg }, ctx.mkCfg(p0), { requireR: 100 });
+    };
+    const trySet = (p0, neg) => {
+        const r = solveSet(p0, neg);
         return r.ok && r.R >= 100 ? r : null;
     };
+    const noteLimit = (p0, neg, r) => {
+        if (p0 !== p0Max || !r || !r.ok || !(r.R > 0)) return;
+        if (!limitBest || betterResult(r, limitBest.res)) limitBest = { res: r, negatives: neg, solved: 0 };
+    };
 
-    const search = async (tk, hiCap, seedNeg = null) => {
-        // ⚠ `seedNeg`：重搜时可以带一套**已知在 `hiCap` 上可行**的负属性进来（自检那次求解找到的）。
-        //   不带的话新搜索会把 `goodNeg = null`，于是第一探 P₀=hiCap 又要跑一整轮 chooseNegativesAsync
-        //   （topK=16 ⇒ 最贵的一次）；带上之后整轮重搜每个探针都只要 1 次 solve。
-        //   单调性保证：在 `hiCap` 上可行 ⇒ 在更大的 P₀ 上也行（向上封闭）。
+    const search = async (hiCap, seedNeg = null, list = ctx.predList) => {
+        // ⚠ `seedNeg`：重搜时可以带一套**已知在 `hiCap` 上可行**的负属性进来（自检那次找到的）⇒
+        //   重搜的第一探就不用再扫一遍名单。
         let goodNeg = seedNeg;
         const pred = async (p0) => {
             // ① 已经知道某套负属性在更大的 P₀ 上可用（单调性）⇒ 1 次 solve 就能判
@@ -231,48 +305,35 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
                 onLog({ type: 'probe', p0, ok: false, via: 'necessary' });
                 return false;
             }
-            // ③ 完整求解
+            // ③ 固定候选名单逐个 solve（每解一个之前让出主线程；命中就停）
             onLog({ type: 'probe-start', p0 });
-            await tick();
-            const r = await chooseNegativesAsync(target, ctx.mkCfg(p0), {
-                ...ctx.searchOpts(tk),
-                yieldFn: tick,
-                // ⚠ 不再往进度文案里写「严格层 / 放宽层」—— 那是已经废弃的两层算法的说法
-                //   （`chooseNegativesAsync` 现在只传 `'single'` 一个相位名，用户 2026-12-16 反馈界面别出现内部代号）
-                // 探针内部：把「精算到第几个候选」折算进这一格进度里，进度条才会平滑地走；
-                // 状态文案里也带上候选进度（一个 P₀ 的探针可能好几秒，光写「检验 P₀=…」看不出在动）
-                onProgress: (d, t) => emit(
-                    probeNo + (t > 0 ? d / t : 0),
-                    t > 0 ? `检验 P₀=${p0}（精算 ${d}/${t} 个候选）` : `检验 P₀=${p0}`,
-                ),
-            });
-            probes += r.solved ?? 0;
-            const ok = r.ok && r.best.res.R >= 100;
-            // 上限那一探顺手记下最佳方案：到不了 100% 时直接拿它当兜底结果（省一次 chooseNegativesAsync）
-            if (p0 === p0Max && !limitBest && r.ok && r.best && r.best.res && r.best.res.R > 0) {
-                limitBest = { res: r.best.res, negatives: r.best.negatives, solved: 0 };
+            let bestR = null, bestN = null, hit = null;
+            for (let i = 0; i < list.length; i++) {
+                await tick();
+                const r = solveSet(p0, list[i].negatives);
+                if (r.ok && (bestR === null || r.R > bestR)) { bestR = r.R; bestN = r.N; }
+                noteLimit(p0, list[i].negatives, r);
+                if (r.ok && r.R >= 100) { hit = { neg: list[i].negatives, r }; break; }
+                emit(probeNo + (i + 1) / list.length, `检验 P₀=${p0}（精算 ${i + 1}/${list.length} 个候选）`);
             }
             probeNo++;
             emit(probeNo, `检验 P₀=${p0}`);
-            onLog({
-                type: 'probe', p0, ok, via: 'search',
-                R: r.ok ? r.best.res.R : null, N: r.ok ? r.best.res.N : null, solved: r.solved ?? 0,
-            });
-            if (ok) { goodNeg = r.best.negatives; return true; }
+            onLog({ type: 'probe', p0, ok: !!hit, R: hit ? hit.r.R : bestR, N: hit ? hit.r.N : bestN, via: 'list' });
+            if (hit) { goodNeg = hit.neg; return true; }
             return false;
         };
         if (!(await pred(hiCap))) return { ok: false };
-        if (await pred(1)) return { ok: true, minP0: 1, goodNeg };
+        if (await pred(1)) return { ok: true, minP0: 1, goodNeg, list };
         let lo = 1, hi = hiCap;
         while (lo < hi) {
             const mid = (lo + hi) >> 1;
             onLog({ type: 'bracket', lo, hi, mid });
             if (await pred(mid)) hi = mid; else lo = mid + 1;
         }
-        return { ok: true, minP0: lo, goodNeg };
+        return { ok: true, minP0: lo, goodNeg, list };
     };
 
-    let r = await search(opts.topK ?? 8, p0Max);
+    let r = await search(p0Max);
     if (!r.ok) {
         // 上限之内到不了 100%：退一步找上限处的**可行解**（单条成功率 > 0）—— 有就照样作为结果返回
         emit(probeEstimate, `上限 P₀=${p0Max} 处找最佳可行方案`);
@@ -288,23 +349,23 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
 
     let verified = r.minP0 === 1;
     if (opts.verify !== false && r.minP0 > 1) {
-        const strong = opts.verifyTopK ?? 16;
         for (let round = 0; round < 2; round++) {
-            // ⚠ 重搜之后 minP₀ 可能已经被推到 1（重搜用的是更宽的候选集，能发现更小的 P₀）——
+            // ⚠ 重搜之后 minP₀ 可能已经被推到 1（宽名单能发现更小的 P₀）——
             //   P₀=1 已经是最小可能值，再去复核 P₀=0 没有意义（以前会真去试一次 P₀=0）
             if (r.minP0 <= 1) { verified = true; break; }
-            onLog({ type: 'selfcheck-start', p0: r.minP0 - 1, topK: strong });
+            onLog({ type: 'selfcheck-start', p0: r.minP0 - 1 });
             emit(probeEstimate - 1, `自检 P₀=${r.minP0 - 1}`);
-            const chk = await chooseNegativesAsync(target, ctx.mkCfg(r.minP0 - 1), {
-                ...ctx.searchOpts(strong, false), yieldFn: tick,
-            });
-            probes += chk.solved ?? 0;
-            if (chk.ok && chk.best.res.R >= 100) {
+            let hitNeg = null;
+            for (const c of ctx.verifyList) {
+                await tick();
+                if (trySet(r.minP0 - 1, c.negatives)) { hitNeg = c.negatives; break; }
+            }
+            if (hitNeg) {
                 onLog({ type: 'selfcheck', p0: r.minP0 - 1, ok: false });
-                onLog({ type: 'restart', round, topK: strong });
+                onLog({ type: 'restart', round });
                 probeEstimate += Math.ceil(Math.log2(Math.max(2, p0Max)));   // 重搜会再花一轮探针
                 // ⚠ 把自检找到的那套负属性当种子带进去（它在 P₀=minP0−1 上可行）⇒ 重搜每个探针只要 1 次 solve
-                const r2 = await search(strong, r.minP0 - 1, chk.best.negatives);
+                const r2 = await search(r.minP0 - 1, hitNeg, ctx.verifyList);
                 if (r2.ok) { r = r2; continue; }
             } else {
                 verified = true;
@@ -314,10 +375,19 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
         }
     } else verified = true;
 
+    // 收尾要一份方案：先按"名单里 minP₀ 上最好的一套"挑（命中过的走缓存；没算过的补 1 次 solve）
     let res = null, negatives = r.goodNeg;
     if (opts.refinePlan) {
         const rr = await chooseNegativesAsync(target, ctx.mkCfg(r.minP0), { ...ctx.searchOpts(opts.topK ?? 8, false), yieldFn: tick });
         if (rr.ok && rr.best.res.R >= 100) { res = rr.best.res; negatives = rr.best.negatives; }
+    }
+    if (!res && opts.polish !== false && r.list) {
+        emit(probeEstimate, `在 P₀=${r.minP0} 处挑选方案`);
+        for (const c of r.list) {
+            await tick();
+            const rr = trySet(r.minP0, c.negatives);
+            if (rr && betterResult(rr, res)) { res = rr; negatives = c.negatives; }
+        }
     }
     if (!res && r.goodNeg !== null) res = trySet(r.minP0, r.goodNeg);
     if (!res) return { ok: false, probes, note: `在 P₀=${r.minP0} 上求解失败` };
@@ -327,4 +397,3 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
         note: `最小 P₀ = ${r.minP0}`,
     };
 }
-
