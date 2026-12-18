@@ -258,8 +258,8 @@ function finishRuler(result) {
         ruler.lo = 1; ruler.hi = bound;
         rulerDot(bound, false);
         paintRuler();
-        setRulerNote(`初始潜力 ≤ ${bound} 内无法达到 100% 稳附`
-            + (result.res ? `；上限 ${bound} 处最佳方案单条成功率 ${result.res.R}%（${result.res.N} 步）` : ''));
+        setRulerNote(`初始潜力 ${bound} 内无法达到 100% 稳附`
+            + (result.res ? `；初始潜力上限 ${bound} 处的最佳方案：单条成功率 ${result.res.R}%（${result.res.N} 步）` : ''));
         return;
     }
     if (result && result.ok) {

@@ -85,11 +85,11 @@ function notStableResult({ target, p0Max, best, probes }) {
         ok: true, stable: false, upperBound: p0Max, minP0: null,
         negatives: best.negatives, target: { ...target, ...best.negatives },
         res: best.res, probes, verified: false,
-        note: `初始潜力 ≤ ${p0Max} 内无法达到 100% 稳附；上限 ${p0Max} 处的最佳方案单条成功率 ${best.res.R}%（${best.res.N} 步）（已用 ${probes} 次求解）`,
+        note: `初始潜力 ${p0Max} 内无法达到 100% 稳附；初始潜力上限 ${p0Max} 处的最佳方案：单条成功率 ${best.res.R}%（${best.res.N} 步）（已用 ${probes} 次求解）`,
     };
 }
 function noSolutionNote(p0Max) {
-    return `初始潜力 ≤ ${p0Max} 内没有可行方案（连单条成功率 > 0 的方案也不存在）`;
+    return `初始潜力 ${p0Max} 内没有可行方案（连单条成功率 > 0 的方案也不存在）`;
 }
 
 /* ============================ 同步版 ============================ */

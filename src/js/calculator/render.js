@@ -207,9 +207,10 @@ export function renderScene2Result(result, ctx) {
     const atP0 = notStable ? bound : result.minP0;
     if (notStable) {
         summary.appendChild(make('div', 'calc-result-big is-warn', `初始潜力 ${bound} 内无法达到 100% 稳附`));
+        // 措辞（用户 2026-12-18）：去掉"可以附成，但不能保证成功"这种口语补充；建议句加上「建议」并写严谨些
         summary.appendChild(make('p', 'calc-result-note',
-            `上限 ${bound} 处的最佳方案：单条成功率 ${rateText(result.res.R)}（${result.res.N} 步），可以附成，但不能保证成功；` +
-            `把「潜力搜索上限」调大再算，或适当下调目标属性。`));
+            `初始潜力上限 ${bound} 处的最佳方案：单条成功率 ${rateText(result.res.R)}（${result.res.N} 步）。` +
+            `建议将「潜力搜索上限」调高后重新计算，或适当下调目标属性。`));
     } else {
         summary.appendChild(make('div', 'calc-result-big', `最小初始潜力 ${result.minP0}`));
         summary.appendChild(make('p', 'calc-result-note',
