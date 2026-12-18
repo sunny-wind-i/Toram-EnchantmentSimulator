@@ -14,10 +14,10 @@ import { minInitialPotentialAsync } from '../solver/scene2.js';
  */
 export const P0_MAX = 200;
 /**
- * 上限输入框允许的最大值：装备初始潜力在模拟器导出码里占 1 字节（上限 255），
- * 再往上填没有实际意义；另外二分探针数只按 log₂ 长（改上限不影响复杂度量级）
+ * 上限输入框允许的最大值：用户 2026-12-18 定为 **65535**（导出码版本 B 起装备潜力占 2 字节，上限 65535）。
+ * 它只是"搜索到多大"的边界（不进导出码），二分探针数只按 log₂ 长，调大几乎不增加耗时。
  */
-export const P0_MAX_LIMIT = 255;
+export const P0_MAX_LIMIT = 65535;
 
 /** 让出主线程（一次 solve 约 0.6~1.4 s，所以界面最长卡这么久） */
 export const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));

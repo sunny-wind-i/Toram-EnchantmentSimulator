@@ -1033,8 +1033,10 @@ export default class EnchantRecord {
      * @returns {string} 编码后的数据字符串
      */
     exportCustomData() {
-        // 版本号 - 使用字符'A'表示版本1
-        let versionPrefix = 'A';
+        // 版本号：'A' = 版本1（老格式）｜**'B' = 版本2（2026-12-18 起，见下面三处 2 字节字段）**
+        // ⚠ 读端（importCustomData）**同时支持 A 与 B**：老分享码、老存档照样能读；
+        //   但老页面（只认 A）读不了新码 → 发布时要两页同时更新。
+        const versionPrefix = 'B';
 
         let data = '';
 
@@ -1050,6 +1052,21 @@ export default class EnchantRecord {
                 truncated.push(`${label}（${num} → ${clamped}）`);
             }
             return clamped;
+        };
+        // 2 字节字段（版本 B 起）：上限 65535，同样把超范围的记进 truncated
+        const toU16 = (value, label) => {
+            const num = Number(value);
+            const safe = Number.isFinite(num) ? Math.round(num) : 0;
+            const clamped = Math.min(Math.max(safe, 0), 65535);
+            if (Number.isFinite(num) && (num > 65535 || num < 0)) {
+                truncated.push(`${label}（${num} → ${clamped}）`);
+            }
+            return clamped;
+        };
+        // 写 2 字节（大端，和玩家等级同一套写法）
+        const pushU16 = (v) => {
+            data += String.fromCharCode((v >> 8) & 0xFF);
+            data += String.fromCharCode(v & 0xFF);
         };
 
         // 附魔名称长度 (1字节)
@@ -1075,17 +1092,14 @@ export default class EnchantRecord {
         data += String.fromCharCode((playerLevel >> 8) & 0xFF);
         data += String.fromCharCode(playerLevel & 0xFF);
 
-        // 装备潜力 (1字节)
-        const equipmentPotential = toByte(this.equipmentPotential, '装备潜力');
-        data += String.fromCharCode(equipmentPotential);
+        // 装备潜力 (2字节，版本 B 起 —— 原来 1 字节只到 255，超过就被压小)
+        pushU16(toU16(this.equipmentPotential, '装备潜力'));
 
-        // 锻冶熟练度 (1字节)
-        const smithingLevel = toByte(this.smithingLevel, '锻冶熟练度');
-        data += String.fromCharCode(smithingLevel);
+        // 锻冶熟练度 (2字节，版本 B 起 —— 这个最容易超 255：界面允许填到 840)
+        pushU16(toU16(this.smithingLevel, '锻冶熟练度'));
 
-        // 装备基础潜力 (1字节)
-        const baseEquipmentPotential = toByte(this.baseEquipmentPotential, '装备基础潜力');
-        data += String.fromCharCode(baseEquipmentPotential);
+        // 装备基础潜力 (2字节，版本 B 起)
+        pushU16(toU16(this.baseEquipmentPotential, '装备基础潜力'));
 
         // 铁砧技能等级 (1字节)
         const anvilLevel = toByte(this.anvilLevel, '铁砧技能等级');
@@ -1296,13 +1310,16 @@ export default class EnchantRecord {
 
             // 根据版本号处理数据
             switch (version) {
-                case 'A': // 版本A
+                case 'A': // 版本A（老格式：装备潜力 / 锻冶熟练度 / 装备基础潜力 各 1 字节）
+                case 'B': // 版本B（2026-12-18 起：这三个字段各 2 字节）
                     // 使用自定义Base64解码，跳过版本号字符
                     data = this._customBase64Decode(encodedData.substring(1));
                     break;
                 default:
                     throw new Error('不支持的数据版本');
             }
+            // 版本 B 才有那三个 2 字节字段；A 码照老布局读（两者只有这 3 个字节的差别）
+            const isV2 = version === 'B';
 
             let offset = 0;
 
@@ -1336,14 +1353,21 @@ export default class EnchantRecord {
             const playerLevelLow = readByte();
             this.playerLevel = (playerLevelHigh << 8) | playerLevelLow;
 
-            // 装备潜力
-            this.equipmentPotential = readByte();
+            // 读 2 字节（大端；版本 B 起这三个字段用）
+            const readU16 = () => {
+                const hi = readByte();
+                const lo = readByte();
+                return (hi << 8) | lo;
+            };
 
-            // 锻冶熟练度
-            this.smithingLevel = readByte();
+            // 装备潜力（版本 A 是 1 字节，B 是 2 字节）
+            this.equipmentPotential = isV2 ? readU16() : readByte();
 
-            // 装备基础潜力
-            this.baseEquipmentPotential = readByte();
+            // 锻冶熟练度（同上）
+            this.smithingLevel = isV2 ? readU16() : readByte();
+
+            // 装备基础潜力（同上）
+            this.baseEquipmentPotential = isV2 ? readU16() : readByte();
 
             // 铁砧技能等级
             this.anvilLevel = readByte();
@@ -1477,7 +1501,9 @@ export default class EnchantRecord {
             this._recalculateAllSteps();
         } catch (error) {
             console.log('方法2 解析失败:', error.message);
-            throw new Error('导入数据格式错误');
+            // ⚠ 原来一律抛「导入数据格式错误」，把「不支持的数据版本 / 导入数据不完整」这些具体原因吞掉了
+            //   （比如老页面拿到版本 B 的码只会说"格式错误"，看不出是版本问题）⇒ 现在把原始原因带出去
+            throw new Error(error && error.message ? error.message : '导入数据格式错误');
         }
         this.lastImportWarnings = importWarnings;
     }

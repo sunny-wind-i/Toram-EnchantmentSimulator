@@ -34,8 +34,9 @@ function getP0Max() {
     return readInt(el('calcP0Max'), P0_MAX, 1, P0_MAX_LIMIT);
 }
 const MAX_LEVEL = 310;
-/** 基础装备潜力上限：导出码里它占 1 字节（0~255），超过 255 存不进存档 —— 和模拟器一致 */
-const BASE_MAX = 255;
+/** 潜力类字段（装备初始潜力 / 基础装备潜力）的上限：导出码**版本 B** 起它们各占 2 字节 ⇒ 0~65535
+ *  （用户 2026-12-18：原来是 1 字节只到 255，超过会被导出/存档压小；和模拟器保持一致） */
+const POTENTIAL_MAX = 65535;
 
 const state = {
     mode: 'scene1',
@@ -720,8 +721,8 @@ function collectInputs() {
     }
 
     const equipmentType = (el('calcEquipmentType') && el('calcEquipmentType').value) || 'weapon';
-    const basePotential = readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, BASE_MAX);
-    const P0 = readInt(el('calcP0'), GameDefaults.EQUIPMENT_POTENTIAL, 1, 255);
+    const basePotential = readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, POTENTIAL_MAX);
+    const P0 = readInt(el('calcP0'), GameDefaults.EQUIPMENT_POTENTIAL, 1, POTENTIAL_MAX);
     const materialFirst = optimizeIsMaterial();      // 优化策略 = 素材优先
 
     return {
@@ -795,8 +796,8 @@ function applyImportedFormula(r) {
     if (Number.isFinite(r.playerLevel)) {
         setValue('calcPlayerLevel', Math.max(GameDefaults.MIN_PLAYER_LEVEL, Math.min(MAX_LEVEL, r.playerLevel)));
     }
-    if (Number.isFinite(r.equipmentPotential)) setValue('calcP0', Math.max(1, Math.min(255, r.equipmentPotential)));
-    if (Number.isFinite(r.baseEquipmentPotential)) setValue('calcBasePotential', Math.max(1, Math.min(BASE_MAX, r.baseEquipmentPotential)));
+    if (Number.isFinite(r.equipmentPotential)) setValue('calcP0', Math.max(1, Math.min(POTENTIAL_MAX, r.equipmentPotential)));
+    if (Number.isFinite(r.baseEquipmentPotential)) setValue('calcBasePotential', Math.max(1, Math.min(POTENTIAL_MAX, r.baseEquipmentPotential)));
     // 词条上限至少要装得下导入的属性
     const need = (r.pos ? r.pos.length : 0) + (r.neg ? r.neg.length : 0);
     if (need > getMaxAttrs()) setValue('calcMaxAttrs', Math.min(8, need));
@@ -831,8 +832,8 @@ function collectSettings() {
     return {
         equipmentType: (equip && equip.value) || 'weapon',
         playerLevel: getLevel(),
-        basePotential: readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, BASE_MAX),
-        P0: readInt(el('calcP0'), GameDefaults.EQUIPMENT_POTENTIAL, 1, 255),
+        basePotential: readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, POTENTIAL_MAX),
+        P0: readInt(el('calcP0'), GameDefaults.EQUIPMENT_POTENTIAL, 1, POTENTIAL_MAX),
         p0Max: getP0Max(),
         maxAttrs: getMaxAttrs(),
         // 优化策略：`optimize` 是新字段（'rate' | 'material'）；`preferMinSteps` 继续写，
@@ -861,7 +862,7 @@ function persistSettings() {
 function refreshMatBtnTitle() {
     const btn = el('calcMatBtn');
     if (!btn) return;
-    const base = readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, BASE_MAX);
+    const base = readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, POTENTIAL_MAX);
     btn.title = `${materialSummary(state.material)} ｜ 基础装备潜力 ${base} ｜ 词条上限 ${getMaxAttrs()}`;
 }
 

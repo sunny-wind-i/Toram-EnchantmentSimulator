@@ -192,7 +192,7 @@ export function saveCurrentEnchantment() {
         const exportedData = state.enchantRecord.exportCustomData();
         const enchantName = state.enchantRecord.getName();
 
-        // 存档用的就是导出码，而编码里有些字段只有 1 字节（上限 255）：
+        // 存档用的就是导出码，编码里仍有不少字段只占 1 字节（上限 255；潜力/基础潜力/锻冶熟练度自版本 B 起是 2 字节）：
         // 超范围的值会被写小 —— 必须告诉用户，不能让人以为存下来的和自己填的一样
         const exportWarnings = state.enchantRecord.lastExportWarnings;
         if (Array.isArray(exportWarnings) && exportWarnings.length > 0) {

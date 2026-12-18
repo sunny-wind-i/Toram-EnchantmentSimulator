@@ -38,11 +38,12 @@ const SMITHING_MAX = 840;
 const MASTER2_MAX = 10;
 /**
  * 装备那两个参数（用户 2026-12-17：调整得少 ⇒ 一并收进这个弹窗，别在「初始条件」里占版面）：
- *   · 基础装备潜力 1~255（导出码里占 1 字节，上限同 main.js 的 `BASE_MAX`）
+ *   · 基础装备潜力 1~65535（导出码**版本 B** 起占 2 字节，上限同 main.js 的 `POTENTIAL_MAX`；
+ *     2026-12-18 之前是 1 字节 255）
  *   · 词条上限 1~8
  * ⚠ id 沿用 `calcBasePotential` / `calcMaxAttrs` —— main.js 全是按 id 取值/存盘，不再关心它在哪个版面。
  */
-const BASE_POTENTIAL_MAX = 255;
+const BASE_POTENTIAL_MAX = 65535;
 const MAX_ATTRS_MAX = 8;
 
 /** 默认素材条件（与模拟器 / GameDefaults 一致） */
