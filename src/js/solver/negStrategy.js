@@ -17,12 +17,13 @@
      physical     物理职业策略：能力数值所有 + 物攻 + 物攻% + 稳定率% + 物理贯穿%
      magical      魔法职业策略：能力数值所有 + 魔攻 + 魔攻% + 稳定率% + 魔法贯穿%
      noMpRecovery 排除魔法自然回复策略：MP自回 + MP自回%
+     noMpRecoveryRate 不退魔法自然回复%（2026-12-18 新增，默认不勾）：排除 MP自回%
    另有「游戏内根本不能退」的属性（8 种伤害减轻 + 原属性/非原属性）永远不进池。
    ============================================================================ */
 import {
-    PM, phi, simulate, calAttrMinLimit, checkTarget, multiplierFast, matTable, WEAPON as WEAPON_EQ,
+    PM, phi, simulate, calAttrMinLimit, checkTarget, multiplierFast, matTable, matCost, WEAPON as WEAPON_EQ,
 } from './enchantModel.js';
-import { buildPlan, solve } from './enchantSolver.js';
+import { buildPlan, solve, LAMBDA } from './enchantSolver.js';
 
 const ABILITY_IDS = ['Str', 'StrRate', 'Int', 'IntRate', 'Vit', 'VitRate', 'Agi', 'AgiRate', 'Dex', 'DexRate'];
 const SPEED_IDS = ['Aspd', 'AspdRate', 'Cspd', 'CspdRate'];
@@ -30,21 +31,11 @@ const CRIT_IDS = ['Critical', 'CriticalRate', 'CriticalDmg', 'CriticalDmgRate'];
 const ELEMENT_GROUP = 'ENCHANT_TYPE_8';           // 六抗性 + 六对属
 const ELEMENT_ADDITION_GROUP = 'ENCHANT_TYPE_10'; // 属性觉醒（永远不进池）
 
-/**
- * **「尽量不使用」的备用属性**：
- *   目前只剩 **魔法自然回复%（MpRecoveryRate）**。
- *   （物理抗性%/魔法抗性% 在 2026-12-16 被用户改成了独立的「不退双抗策略」，见 `noDoubleResist`。）
- * 规则（用户原话）："尽可能不要使用这些属性，如果能不使用这些属性让成功率达到 100 的情况，
- * 就不要考虑使用这三条属性；如果成功率不满，且加入这三种可以明确提高成功率、明确优于其他方法再使用，否则不使用。"
- * ⇒ 实现成两层：先用**不含这三条**的池子求；**能到 R ≥ 100 就用它**；
- *    只有到不了 100% 时才放开备用池，且**必须严格更优**才采用。
- */
-export const SOFT_BAN_IDS = ['MpRecoveryRate'];
-
 const STRATEGY_STATIC = {
     physical: [...ABILITY_IDS, 'Atk', 'AtkRate', 'Sta', 'DefBreaker'],
     magical: [...ABILITY_IDS, 'Matk', 'MatkRate', 'Sta', 'MdefBreaker'],
     noMpRecovery: ['MpRecovery'],          // ⚠ 只禁"魔法自然回复"（数值版）；HP自回%不在此列
+    noMpRecoveryRate: ['MpRecoveryRate'],  // 不退魔法自然回复%（2026-12-18 用户要求：从「备用属性」改成显式开关）
     noDoubleResist: ['PowerResist', 'MagicResist'],   // 不退双抗策略（默认启用）
 };
 
@@ -54,6 +45,7 @@ export const STRATEGY_INFO = {
     physical: '物理职业策略：排除 物理输出相关',
     magical: '魔法职业策略：排除 魔法输出相关',
     noMpRecovery: '不退数值魔法自然回复：排除 数值魔法自然回复',
+    noMpRecoveryRate: '不退魔法自然回复%：排除 魔法自然回复%（默认不勾；勾上就不拿它退潜）',
 };
 // ⚠ 「不退双抗策略」**默认打开**（用户 2026-12-16）：默认不考虑退双抗，除非用户把它关掉。
 export const DEFAULT_STRATEGIES = ['general', 'noDoubleResist'];
@@ -95,7 +87,7 @@ export function bannedAttributes(cfg, strategies = DEFAULT_STRATEGIES) {
  *   `pool` 已经过「组内只留收益最高的 maxPerGroup 条」的**精确降维**：
  *   同组属性对倍率的影响完全相同，组内取收益最大的那条一定不劣 ⇒ 无损。
  */
-export function negativePool(target, cfg, { strategies = DEFAULT_STRATEGIES, maxAttrs = 8, maxPerGroup = 4, softBan = false } = {}) {
+export function negativePool(target, cfg, { strategies = DEFAULT_STRATEGIES, maxAttrs = 8, maxPerGroup = 4 } = {}) {
     const banned = bannedAttributes(cfg, strategies);
     const all = [];
     for (const [id, p] of Object.entries(PM)) {
@@ -107,15 +99,14 @@ export function negativePool(target, cfg, { strategies = DEFAULT_STRATEGIES, max
         const gain = -phi(id, mn, cfg.eq);
         if (gain <= 0) continue;
         if (banned.has(id)) continue;
-        if (softBan && SOFT_BAN_IDS.includes(id)) continue;        // 「尽量不使用」的备用属性
         all.push({ id, mn, gain, group: p.enchantType.toString(), name: p.nameChsAbbr || p.nameChsFull });
     }
     const byG = {};
     for (const x of all) (byG[x.group] ||= []).push(x);
     const pool = [];
-    // ⚠ 组内降维的排序：**收益大的优先；收益打平时优先"非备用属性"**
-    //   （物抗%/魔抗% 与 物防%/魔防% 同组同收益 70，完全可互换 ⇒ 一律优先用不敏感的那两条）
-    const rank = (a, b) => (b.gain - a.gain) || ((SOFT_BAN_IDS.includes(a.id) ? 1 : 0) - (SOFT_BAN_IDS.includes(b.id) ? 1 : 0));
+    // ⚠ 组内降维的排序：只按收益从大到小；同收益保持 `PM` 里的原顺序（Array#sort 稳定 ⇒ 确定性不变）
+    //   （2026-12-18 删掉「尽量不使用备用属性」后，这里不再有"非备用属性优先"的破平）
+    const rank = (a, b) => b.gain - a.gain;
     for (const g in byG) pool.push(...byG[g].sort(rank).slice(0, Math.max(1, maxPerGroup)));
     pool.sort(rank);
     return { pool, all, banned, slots: Math.max(0, maxAttrs - Object.keys(target).length) };
@@ -178,6 +169,40 @@ const keyBetter = (a, b) => {
     return false;
 };
 
+/**
+ * **「素材优先」线的候选排位估算**（只用于决定谁进精算名单，不参与任何判定）。
+ *
+ * 为什么需要它（用户 2026-12-18）：素材优先线挑的是「总素材最少的负属性组合」，
+ * 而原来两路排序（代理计划分 / dump∞）都只看**单条成功率**、完全看不见素材
+ * ⇒ 素材最省的集合常常排在 20~50 名，进不了 `topK = 12` 的精算名单。
+ * 实测（题1 暴伤%+暴击+原属+对火，P₀=1，候选集 222 个）：
+ *   全量扫描的素材最优集 = `回避-17 / MP自回-15 / 回避%-7 / MP自回%-5`（素材 97067），
+ *   它在 dump∞ 排 **第 21** ⇒ 现流程只拿到 102262（贵 5%）；拳套P129 那题排 **第 47**（贵 11%）。
+ * 这一路按「凑够 T5 容量要求的退潜收益，最少要花多少素材」估一个数（见 `matEstimate`）——
+ * 同一题里素材最优集排到 **第 4**。
+ *
+ * @returns {number} 估算素材；`Infinity` = 退满也凑不够（这套集合无望）
+ */
+function matEstimate(set, tgt, C0, P0, cfg, tbl) {
+    // T5 容量（λ(P₀ + M·G) ≥ C）反解出「至少需要多少退潜收益 G」
+    const MAll = multiplierFast(Object.keys(tgt));
+    const needG = Math.max(0, (C0 / LAMBDA - P0) / MAll);
+    if (needG <= 0) return 0;                                 // 不用退潜就够（空集/极少退潜）
+    // 每条属性按「每单位素材买到的收益」从划算到不划算，贪心买到 needG 为止
+    const items = set.map((x) => {
+        const units = Math.abs(x.mn);
+        return { id: x.id, units, gainU: x.gain / units, costU: matCost(x.id, 0, x.mn, tbl) / units };
+    }).sort((a, b) => (a.costU / a.gainU) - (b.costU / b.gainU));
+    let got = 0, est = 0;
+    for (const it of items) {
+        if (got >= needG) break;
+        const take = Math.min(it.units, Math.max(1, Math.ceil((needG - got) / it.gainU)));
+        est += matCost(it.id, 0, -take, tbl);
+        got += take * it.gainU;
+    }
+    return got >= needG - 1e-9 ? est : Infinity;
+}
+
 /* ---------------------------- solve 结果缓存（跨调用） ----------------------------
    同一个（目标 + 配置 + requireR）的 `solve` 结果完全确定 ⇒ 可以缓存。
    典型命中场景：① 严格层/放宽层会**重复解同一批候选**（放宽层的池子里本来就含着严格层的那些）
@@ -202,11 +227,12 @@ export function solveMemo(target, cfg, opts = {}) {
 export function clearSolveCache() { _solveCache.clear(); }
 
 /**
- * **自动选择负属性**（对外入口 —— 两层：先"不用备用属性"，必要时才放开）
+ * **自动选择负属性**（对外入口）
  *
- * 「尽量不使用」的备用属性（`SOFT_BAN_IDS`：物抗% / 魔抗% / 魔法自然回复%）规则：
- *   ① 先用**不含这三条**的池子求；**只要能做到 R ≥ 100（稳附）就用它**，绝不启用备用属性。
- *   ② 做不到 100% 时才放开备用池；**只有严格更优（R 更高）才采用**，否则仍然不用。
+ * ⚠ 2026-12-18 用户决定：**取消「尽量不使用备用属性」这套设定** ——
+ *   原来 `MpRecoveryRate`（魔法自然回复%）被特殊对待（能不退就不退、只在到不了 100% 时才用）。
+ *   现在它跟其它属性**完全平等**，想排除它就勾「不退魔法自然回复%」策略（`noMpRecoveryRate`，默认不勾）。
+ *   ⇒ 素材优先线因此能挑到更省的组合（实测题1 102262 → 97067）。
  *
  * @param {Object} target   已给定的正属性（**不要含要自动挑的负属性**）
  * @param {Object} cfg      makeConfig(...)
@@ -218,24 +244,11 @@ export function clearSolveCache() { _solveCache.clear(); }
  *   maxAuto       自动补的条数上限（默认 = 剩余槽位）
  *   topN          返回前几组方案（默认 5）
  *   topK          用完整 solve 精算的候选数（默认 8）
- *   softMargin    启用备用属性所需的最小 R 提升（默认 0 = 严格更优即可）
- *   softBan       false = 强制放开备用属性（内部也用）
- * @returns {{ok:boolean, best?:Object, candidates?:Array, evaluated:number, note:string,
- *            tier?:'strict'|'relaxed', softUsed?:string[]}}
+ *   matKeep       素材优先线额外补的「估算素材最省」候选数（默认 8，见 `matEstimate`）
+ * @returns {{ok:boolean, best?:Object, candidates?:Array, evaluated:number, note:string}}
  */
 export function chooseNegatives(target, cfg, opts = {}) {
-    const needR = opts.requireR ?? Infinity;
-    // ⚠ `opts.softMargin` 不再使用（以前是"备用属性要严格更优才采用"的门槛，现在由排序偏好天然满足）
-    // 并行版的两个内部钩子：`__dryRun`（只出候选名单）/`__preSolved`（喂已算好的结果）
-    //   → 直接走单层，不套两层逻辑（层由调用方决定传 softBan）
-    if (opts.__dryRun || opts.__preSolved) {
-        return chooseCore(target, cfg, { ...opts, softBan: opts.softBan !== false });
-    }
-    // ⚠ 用户 2026-12-16：**不再分两层**（严格层/放宽层各跑一遍，到不了 100% 时白花一倍时间）——
-    //   现在只跑一层（池子里含备用属性），"尽量不用备用属性"改由 finalizePicked 的排序偏好实现。
-    const res = chooseCore(target, cfg, { ...opts, softBan: false });
-    const used = (res.ok && res.best) ? Object.keys(res.best.negatives).filter(id => SOFT_BAN_IDS.includes(id)) : [];
-    return { ...res, tier: used.length ? 'relaxed' : 'strict', softUsed: used };
+    return chooseCore(target, cfg, opts);
 }
 
 /**
@@ -252,18 +265,13 @@ export async function chooseNegativesAsync(target, cfg, opts = {}) {
     const tick = opts.yieldFn || (() => Promise.resolve());
     const onProgress = opts.onProgress || (() => {});
 
-    // ⚠ 用户 2026-12-16：不再分「严格层 / 放宽层」两遍跑（到不了 100% 时会白花一倍时间）——
-    //   只跑一层（池子含备用属性），"尽量不用备用属性"由 finalizePicked 的排序偏好负责。
     // ① 枚举 + 代理排序（~50~150 ms，可接受同步）
-    const dry = chooseCore(target, cfg, { ...opts, softBan: false, __dryRun: true });
+    const dry = chooseCore(target, cfg, { ...opts, __dryRun: true });
     // 早退路径（没有槽位 / 候选池为空 / 目标不合法）返回的就是最终结果
-    if (dry && !dry.dryRun) {
-        const used = (dry.ok && dry.best) ? Object.keys(dry.best.negatives).filter(id => SOFT_BAN_IDS.includes(id)) : [];
-        return { ...dry, tier: used.length ? 'relaxed' : 'strict', softUsed: used };
-    }
+    if (dry && !dry.dryRun) return dry;
     let res;
     if (!dry || !dry.picked || !dry.picked.length) {
-        res = chooseCore(target, cfg, { ...opts, softBan: false });
+        res = chooseCore(target, cfg, opts);
     } else {
         // ② 逐个精算（**每解一个之前让出主线程 + 报进度**）
         const finalists = [];
@@ -281,11 +289,10 @@ export async function chooseNegativesAsync(target, cfg, opts = {}) {
         onProgress(dry.picked.length, dry.picked.length, 'single');
         res = finalizePicked(finalists, dry.meta, needR, opts.topN ?? 5);
     }
-    const used = (res.ok && res.best) ? Object.keys(res.best.negatives).filter(id => SOFT_BAN_IDS.includes(id)) : [];
-    return { ...res, tier: used.length ? 'relaxed' : 'strict', softUsed: used };
+    return res;
 }
 
-/** 内部：单层求解（`softBan` 决定池子里是否包含「尽量不使用」的属性） */
+/** 内部：单层求解 */
 function chooseCore(target, cfg, opts = {}) {
     const {
         strategies = DEFAULT_STRATEGIES,
@@ -294,7 +301,6 @@ function chooseCore(target, cfg, opts = {}) {
         maxPerGroup = 4,
         topN = 5,
         topK = 8,
-        softBan = false,   // 用户 2026-12-16：备用属性不再从池子里剔掉，只影响排序偏好
         enumLimit = 4000,
     } = opts;
     const needR = requireR;
@@ -310,7 +316,7 @@ function chooseCore(target, cfg, opts = {}) {
     //   实测（关掉通用策略）会把真冠军 [Flee HpRecovery MpRecovery FleeRate]（T1 取 2、T5 取 2）直接排除，
     //   结果从 76060% 掉到 58350%。
     let mpg = maxPerGroup;
-    let poolInfo = negativePool(target, cfg, { strategies, maxAttrs, maxPerGroup: mpg, softBan });
+    let poolInfo = negativePool(target, cfg, { strategies, maxAttrs, maxPerGroup: mpg });
     let pool = poolInfo.pool;
     let sets = enumerateSets(pool, Math.min(opts.maxAuto ?? poolInfo.slots, poolInfo.slots), mpg);
     let truncatedPool = false;
@@ -341,6 +347,9 @@ function chooseCore(target, cfg, opts = {}) {
     const P0 = cfg.P0;
     const C0 = Object.keys(target).reduce((s, id) => s + (target[id] > 0 ? phi(id, target[id], cfg.eq) : 0), 0);
     const G0 = Object.keys(target).reduce((s, id) => s + (target[id] < 0 ? -phi(id, target[id], cfg.eq) : 0), 0);
+    // 素材优先线：多算一路「估算素材」排序键（见 matEstimate）。非素材线不花这份力气。
+    const matOn = cfg.matOn === true;
+    const matTbl = matOn ? matTable(cfg) : null;
     const dumpEstimate = (set) => {
         const tgt = { ...target };
         for (const x of set) tgt[x.id] = x.mn;
@@ -376,7 +385,11 @@ function chooseCore(target, cfg, opts = {}) {
             const k = keyOf(ev.R, ev.N, needR, ev.mat ?? null);
             if (!bestProxy || keyBetter(k, bestProxy.k)) bestProxy = { k, R: ev.R, N: ev.N };
         }
-        if (bestProxy) scored.push({ set, tgt, k: bestProxy.k, R: bestProxy.R, N: bestProxy.N, dump: dumpEstimate(set) });
+        if (bestProxy) scored.push({
+            set, tgt, k: bestProxy.k, R: bestProxy.R, N: bestProxy.N, dump: dumpEstimate(set),
+            // 素材优先线多一路「估算素材」排序键（见 matEstimate）
+            matEst: matOn ? matEstimate(set, tgt, C0, P0, cfg, matTbl) : Infinity,
+        });
     }
     if (!scored.length) return { ok: false, evaluated: sets.length, note: '所有候选集合都构造不出合法方案' };
 
@@ -387,26 +400,17 @@ function chooseCore(target, cfg, opts = {}) {
     //   ⇒ 两路各取 topK 再并集，最后一起精算。
     const byKey = [...scored].sort((a, b) => (keyBetter(a.k, b.k) ? -1 : keyBetter(b.k, a.k) ? 1 : 0));
     const byDump = [...scored].sort((a, b) => (b.dump - a.dump) || (keyBetter(a.k, b.k) ? -1 : 1));
-    // ⚠ 精算名额也「不含备用属性的排前面」：池子里放进备用属性后，含它的集合会凭代理分
-    //   挤掉本来能进名单的纯集合（实测 topK=8 时真冠军 164150%/2步 被挤出去、只剩 850%/1步）。
-    //   这里只调整**入选顺序**，不剔除 —— 纯集合不够 topK 时含备用属性的照样补进来。
-    const hasSoft = (s) => s.set.some(x => SOFT_BAN_IDS.includes(x.id));
-    const pureFirst = (list) => [...list.filter(s => !hasSoft(s)), ...list.filter(hasSoft)];
+    // ⚠ 第三路（只有素材优先线才有）：按**估算素材**从省到贵。
+    //   上面两路都只看单条成功率 ⇒ 素材最省的集合会排在 20~50 名、进不了精算名单（实测证据见 matEstimate）。
+    const byMat = matOn
+        ? [...scored].sort((a, b) => (a.matEst - b.matEst) || (keyBetter(a.k, b.k) ? -1 : 1))
+        : null;
     const picked = new Map();
     const addSet = (s) => picked.set(s.set.map(x => x.id).sort().join(','), s);
-    for (const s of pureFirst(byKey).slice(0, topK)) addSet(s);
-    for (const s of pureFirst(byDump).slice(0, topK)) addSet(s);
-    // ⚠ 但**不能因此完全不评估备用属性**：不含备用的集合一多，含它的集合就永远进不了名单，
-    //   于是「纯集合到不了 100%、只有含备用的才行」这种情况会漏解。两个排序键各留 SOFT_KEEP 个名额。
-    //   ⚠ 名额只在「不含备用的集合做不到 100%」时才花（精算一个候选 0.6~1.4 s）：判据用**代理分**
-    //   —— 代理分是"真跑一遍这个集合的模拟方案"得到的 R，是真实 R 的下界（实测 6 个目标上
-    //   「代理分 ≥ 100%」与「真解 ≥ 100%」6/6 一致）→ 纯集合的代理分上界 ≥ 100% 时就不用给备用属性留名额了。
-    const softKeep = 2;
-    const pureEst = scored.reduce((m, s) => (hasSoft(s) ? m : Math.max(m, s.R)), -Infinity);
-    if (pureEst < 100) {
-        for (const s of byKey.filter(hasSoft).slice(0, softKeep)) addSet(s);
-        for (const s of byDump.filter(hasSoft).slice(0, softKeep)) addSet(s);
-    }
+    for (const s of byKey.slice(0, topK)) addSet(s);
+    for (const s of byDump.slice(0, topK)) addSet(s);
+    // 素材优先线：再按「估算素材」补名额（`matKeep` 默认 = topK；实测题5 靠这一路才拿到全量最优）
+    if (byMat) for (const s of byMat.slice(0, opts.matKeep ?? topK)) addSet(s);
     scored.sort((a, b) => (keyBetter(a.k, b.k) ? -1 : keyBetter(b.k, a.k) ? 1 : 0));
     const proxyRankOf = (f) => {
         const sig = Object.keys(f.negatives).sort().join(',');
@@ -444,7 +448,7 @@ function chooseCore(target, cfg, opts = {}) {
     const meta = {
         evaluated: sets.length,
         ranked: scored.map(s => ({ ids: s.set.map(x => x.id), R: s.R, N: s.N })),
-        note: `候选池 ${all.length} 条（${strategies.join('+')} 策略${softBan ? '，不含备用属性' : '，含备用属性'}）→ 降维后 ${pool.length} 条`
+        note: `候选池 ${all.length} 条（${strategies.join('+')} 策略）→ 降维后 ${pool.length} 条`
             + `${truncatedPool ? '（已按收益截断以控枚举量）' : ''}；枚举 ${sets.length} 个负属性集`,
     };
     if (opts.__dryRun) return { ok: true, dryRun: true, picked: pickedOut, meta };
@@ -545,27 +549,13 @@ export function finalizePicked(finalists, meta, needR, topN = 5) {
     const kOf = (f) => keyOf(f.res.R, f.res.N, needR, f.res.mat ?? null);
     finalists.sort((a, b) => (keyBetter(kOf(a), kOf(b)) ? -1 : keyBetter(kOf(b), kOf(a)) ? 1 : 0));
 
-    /**
-     * **「尽量不用备用属性」的排序偏好**（用户 2026-12-16 改法）：
-     * 原来分**两层**各跑一遍（先不含备用的池子求一次；到不了 100% 再放开备用属性重跑）——
-     * 只有"严格层到不了 100%"时才会多花一倍时间，但那一倍很实在（场景2 的每次探针都会踩）。
-     * 现在**只跑一层**（池子里就含备用属性），只在收尾排序时把「不含备用属性」的方案挑到前面：
-     *   · 若能靠不含备用的方案做到 min(R,needR) 不比含备用的差（或本来就做到 100%）→ 不含备用的排前面；
-     *   · 否则（不含备用的普遍做不到 100%、含备用的才行）→ 含备用的才是首选，如实排前面。
-     * 这样和旧的两层**首选结果一致**，但候选列表里还能看到另一种（以前完全看不到）。
-     */
-    const isSoftHit = (f) => Object.keys(f.negatives || {}).some(id => SOFT_BAN_IDS.includes(id));
-    const capped = (f) => Math.min(f.res.R, needR);
-    const pure = finalists.filter(f => !isSoftHit(f));
-    const tainted = finalists.filter(isSoftHit);      // 两个 filter 都保持上面排好的顺序
-    const pureBest = pure.length ? capped(pure[0]) : -Infinity;
-    const taintedBest = tainted.length ? capped(tainted[0]) : -Infinity;
-    const preferPure = pure.length > 0 && (pureBest >= 100 || pureBest >= taintedBest);
-    const ordered = preferPure ? [...pure, ...tainted] : [...tainted, ...pure];
+    // ⚠ 2026-12-18：原来这里有一段「尽量不用备用属性」的排序偏好（把不含 `MpRecoveryRate` 的方案挑到前面）——
+    //   用户已决定取消这套设定，`MpRecoveryRate` 现在跟其它属性完全平等（要排除就勾「不退魔法自然回复%」策略）。
+    //   ⇒ 收尾只按目标函数排序即可。
 
     // ── 去重（① 同 (R,N) 只留一条 ② 被自己子集支配的超集丢掉） ──
     const kept = [];
-    for (const f of ordered) {
+    for (const f of finalists) {
         const kf = kOf(f);
         if (kept.some(x => { const kx = kOf(x); return kx[0] === kf[0] && kx[1] === kf[1]; })) continue;
         const dominated = kept.some((x) => {
@@ -595,7 +585,7 @@ export function finalizePicked(finalists, meta, needR, topN = 5) {
     };
 }
 
-/** 给调用方看的：当前策略下的候选池摘要（softBan=false 可看"含备用属性"的那一档） */
+/** 给调用方看的：当前策略下的候选池摘要 */
 export function describePool(target, cfg, opts = {}) {
     const { pool, all, banned, slots } = negativePool(target, cfg, opts);
     return { bannedCount: banned.size, poolCount: pool.length, allCount: all.length, slots, pool };
@@ -609,9 +599,9 @@ export function describePool(target, cfg, opts = {}) {
 export function candidateSets(target, cfg, opts = {}) {
     const {
         strategies = DEFAULT_STRATEGIES, maxAttrs = 8, maxPerGroup = 4,
-        softBan = false, maxAuto: maxAutoOpt, enumLimit = 4000,
+        maxAuto: maxAutoOpt, enumLimit = 4000,
     } = opts;
-    const poolInfo = negativePool(target, cfg, { strategies, maxAttrs, maxPerGroup, softBan });
+    const poolInfo = negativePool(target, cfg, { strategies, maxAttrs, maxPerGroup });
     const slots = poolInfo.slots;
     const maxAuto = Math.min(maxAutoOpt ?? slots, slots);
     if (maxAuto <= 0) return [{ negatives: {}, target: { ...target } }];
@@ -641,9 +631,4 @@ export function candidateSets(target, cfg, opts = {}) {
     return out;
 }
 
-/** 备用属性里，哪些在当前策略/装备下确实可退（用来给用户解释"为什么考虑了这三条"） */
-export function availableSoftIds(target, cfg, { strategies = DEFAULT_STRATEGIES } = {}) {
-    return negativePool(target, cfg, { strategies, softBan: false }).all
-        .filter(x => SOFT_BAN_IDS.includes(x.id)).map(x => x.id);
-}
 

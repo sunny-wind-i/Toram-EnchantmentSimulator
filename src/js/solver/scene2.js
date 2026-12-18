@@ -80,13 +80,13 @@ export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的�
     const mkCfg = (p0) => ({ ...cfgBase, P0: p0 });
     const sets = candidateSets(target, cfgBase, {
         strategies, maxAttrs: opts.maxAttrs ?? 8, maxPerGroup: opts.maxPerGroup ?? 4,
-        softBan: false, maxAuto: opts.maxAuto,   // 备用属性不再从池子里剔掉（2026-12-16）
+        maxAuto: opts.maxAuto,
     });
     const cheapFalse = (p0) => sets.every(s => !passNecessary(s.target, cfgBase, p0));
     const searchOpts = (tk, earlyExit = true, requireR = 100) => ({
         strategies, requireR, topN: 1, topK: tk, earlyExit,
         maxAttrs: opts.maxAttrs ?? 8, maxPerGroup: opts.maxPerGroup ?? 4,
-        maxAuto: opts.maxAuto, softBan: false,
+        maxAuto: opts.maxAuto,
         cache: opts.cache !== false,
     });
 

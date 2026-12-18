@@ -21,8 +21,10 @@ import { PM, attrNumToActualNum, actualNumToAttrNum } from '../solver/enchantMod
 import { buildBaseConfig, runScene1, runScene2, yieldToBrowser, P0_MAX, P0_MAX_LIMIT } from './solver.js';
 import { renderScene1Result, renderScene2Result, renderText, mountResult } from './render.js';
 
-/** 退潜策略的显示顺序（默认勾哪些由 DEFAULT_STRATEGIES 决定） */
-const STRATEGY_ORDER = ['general', 'noDoubleResist', 'physical', 'magical', 'noMpRecovery'];
+/** 退潜策略的显示顺序（默认勾哪些由 DEFAULT_STRATEGIES 决定）
+ *  ⚠ 2026-12-18：「尽量不使用备用属性」那套设定已取消（MP自回% 不再被特殊对待），
+ *    改为这里一个显式开关「不退魔法自然回复%」（默认不勾） */
+const STRATEGY_ORDER = ['general', 'noDoubleResist', 'physical', 'magical', 'noMpRecovery', 'noMpRecoveryRate'];
 const MODE_HINT = {
     scene1: '输入正属性，自动选择负属性退潜，给出成功率最高的方案。负属性可留空、部分指定或全部指定。',
     // 场景② 的搜索上限可配置（用户 2026-12-18）⇒ 这句要跟着输入框里的值走，所以是函数不是字符串

@@ -8,7 +8,7 @@
    ========================================================================== */
 import { make, clear } from './dom.js';
 import {
-    propName, rateText, expectedText, negativesList,
+    rateText, expectedText, negativesList,
 } from './format.js';
 import { buildFormulaText, buildStepsText, materialOf } from './formula.js';
 import { copyTextToClipboard } from '../ui/dom.js';
@@ -162,16 +162,11 @@ export function renderScene1Result(result, ctx) {
     summary.appendChild(note);
 
     const list = result.candidates && result.candidates.length ? result.candidates : [best];
-    // 「做不到 100%」要按**全部列出的候选**判断（不只是 #1）：
-    // 备用属性（MP自回%）现在只是排序偏好，排在后面的候选可能反而做到了 100%
+    // 「做不到 100%」要按**全部列出的候选**判断（不只是 #1）
     const anyReach100 = list.some(c => c.res && c.res.R >= 100);
     if (!anyReach100) {
         summary.appendChild(make('p', 'calc-result-note',
             '当前初始潜力无法达到 100% 稳附，可用「② 求最小初始潜力」反推所需初始潜力。'));
-    }
-    if (result.softUsed && result.softUsed.length) {
-        summary.appendChild(make('p', 'calc-result-note',
-            `#1 用到了尽量不用的备用属性：${result.softUsed.map(propName).join('、')}`));
     }
     frag.appendChild(summary);
 

@@ -126,11 +126,12 @@ export function createPicker({
 
     /**
      * 「推荐退潜」= 求解器负属性候选池里**能双倍退潜**的那些
-     * （＝能退潜 + 该装备类型的双倍退潜 + 没被当前勾的策略禁掉 + 不是「尽量不使用」的备用属性）。
+     * （＝能退潜 + 该装备类型的双倍退潜 + 没被当前勾的策略禁掉）。
      * 直接用求解器的 `negativePool` 算，所以和上面勾的策略永远一致，不用另抄一份名单；
      * 再按双倍退潜过滤，是为了「通用策略没勾」时不会变成"几乎全是推荐"。
-     * ⚠ `maxPerGroup: 99`：候选池默认每组只留 4 条是省算力，展示要全；
-     *   `softBan: true`：备用属性（MP自回%）不算推荐，跟求解器的严格层一致。
+     * ⚠ `maxPerGroup: 99`：候选池默认每组只留 4 条是省算力，展示要全。
+     * ⚠ 2026-12-18：「尽量不使用备用属性」那套设定已取消（MP自回% 现在跟其它属性平等，
+     *   要排除它由用户自己勾「不退魔法自然回复%」策略）。
      */
     function computeRecommended(level) {
         if (kind !== 'neg') return new Map();
@@ -142,7 +143,7 @@ export function createPicker({
             });
             const strategies = getStrategies ? getStrategies() : DEFAULT_STRATEGIES;
             const { pool } = negativePool({}, cfg, {
-                strategies, maxAttrs: 8, maxPerGroup: 99, softBan: true,
+                strategies, maxAttrs: 8, maxPerGroup: 99,
             });
             const eqId = eq.id;
             const isDouble = (p) => (eqId === WEAPON.id ? p.isWeaponDoublePotential : p.isArmorDoublePotential);
