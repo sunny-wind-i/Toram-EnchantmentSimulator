@@ -7,6 +7,7 @@
      · 三档输入统一成「在剩余槽位里从候选池补 ≤ s 条」
      · 词条上限 `maxAttrs`（默认 8）= 装备上最多能附几条属性（正 + 负合计）
      · 自动补的负属性一律**退满该等级下限**
+       （⚠ 例外：素材优先线 `cfg.matOn` 会在精算之后**少退几档**以省素材 —— 见 `trimNegatives`，2026-12-18）
      · 同组可以取多条（默认每组最多 2 条）
      · 黑名单（= 退潜策略）可叠加、取并集；**只约束自动挑选，不否决用户显式给定的负属性**
      · 线①/线② 由 `requireR` 选择（默认 Infinity = 线②）
@@ -269,8 +270,13 @@ export async function chooseNegativesAsync(target, cfg, opts = {}) {
         for (let i = 0; i < dry.picked.length; i++) {
             onProgress(i, dry.picked.length, 'single');
             await tick();
-            const one = solve(dry.picked[i].target, cfg, { requireR: needR });
-            if (one && one.ok) finalists.push({ ...dry.picked[i], res: one });
+            const p = dry.picked[i];
+            const one = solve(p.target, cfg, { requireR: needR });
+            if (!one || !one.ok) continue;
+            // ★「素材优先」线：退潜量精修（与同步版同一套，见 trimNegatives）
+            const t = cfg.matOn === true ? trimNegatives(one, p.target, cfg, needR, Object.keys(p.negatives)) : null;
+            if (t) finalists.push({ ...p, negatives: t.negatives, target: t.target, res: t.res });
+            else finalists.push({ ...p, res: one });
         }
         onProgress(dry.picked.length, dry.picked.length, 'single');
         res = finalizePicked(finalists, dry.meta, needR, opts.topN ?? 5);
@@ -446,15 +452,84 @@ function chooseCore(target, cfg, opts = {}) {
     const finalists = [];
     const doSolve = opts.cache === false ? (t) => solve(t, cfg, { requireR: needR }) : (t) => solveMemo(t, cfg, { requireR: needR });
     for (const p of pickedOut) {
-        const res = (opts.__preSolved && opts.__preSolved.get(p.sig)) || doSolve(p.target);
-        if (!res || !res.ok) continue;
-        finalists.push({ ...p, res });
+        const one = (opts.__preSolved && opts.__preSolved.get(p.sig)) || doSolve(p.target);
+        if (!one || !one.ok) continue;
+        // ★「素材优先」线：退潜量精修（负属性一律退满 ⇒ 只能选"哪几条"、不能选"退多少"）
+        let res = one, negatives = p.negatives, target = p.target;
+        if (cfg.matOn === true) {
+            const t = trimNegatives(one, p.target, cfg, needR, Object.keys(p.negatives));
+            if (t) { res = t.res; negatives = t.negatives; target = t.target; }
+        }
+        finalists.push({ ...p, negatives, target, res });
         // **早退**（`earlyExit`）：只在"存在性判断"（如场景2 的谓词"能不能到 R≥100"）时用。
         //   一旦有候选达到 needR 就可以停 —— 此时返回的**不保证是本 P₀ 下的最优方案**，
         //   但"存在 R≥needR 的方案"这个结论是可靠的（因为任意一个达标的候选就够）。
         if (opts.earlyExit && needR !== Infinity && res.R >= needR && !opts.__preSolved) break;
     }
     return finalizePicked(finalists, meta, needR, topN);
+}
+
+/* ---------------------------- 「素材优先」线的退潜量精修 ---------------------------- */
+/**
+ * 把每条负属性**往 0 方向少退**，只要还保得住 `R ≥ needR`、且总素材更少就继续。
+ *
+ * 背景（用户 2026-12-18 实测）：自动补的负属性**一律退满该等级下限** ⇒ 「素材优先」能挑的只有
+ * "用哪几条属性"、**"每条退多少"从不优化**。实测 暴伤+12%｜暴击+31｜原属性｜对火+23%
+ * （武器 Lv310、P₀=1、锻冶 250、铁砧 40、理解全 10）：
+ *   退满那套（回避%−7、物防%−13、魔防%−13、HP自回%−10）→ R=118% / 素材 116378；
+ *   把物防% 改成 **−12%** → R=115% / 素材 **113184** —— 仍然稳附，但便宜 3194。
+ *
+ * 做法：不动步骤结构，只把「某条负属性在某一步里少附 1 点」逐个试（`simulate` 很便宜，不开 solve），
+ * 按"素材最少 → 步数最少 → R 最高 → 终态潜力最高"取每轮最好的那一手，直到没有能改进的走法。
+ * 退到 0 就整条去掉（等价于"这条负属性根本不用"）。
+ * ⚠ 只在 `cfg.matOn`（素材优先线）调用：其它线的目标函数只看 (R, 步数)，负属性本来就该退满。
+ * ⚠⚠ **只精修「自动补的」那几条**（`trimmable`）：玩家手动指定的负属性值是**题目的一部分**，一律不动。
+ * @param {Object} res  solve 的结果（需带 `plan` 与 `mat`）
+ * @param {Object} tgt  该候选的目标（正属性 + 玩家指定的负属性 + 自动补的负属性）
+ * @param {string[]} [trimmable] 可以往下退的属性 id（默认 = tgt 里所有负值属性）
+ * @returns {{res:Object, target:Object, negatives:Object}|null} 没有可改进的走法时返回 null
+ */
+export function trimNegatives(res, tgt, cfg, needR, trimmable = null) {
+    if (cfg.matOn !== true || !res || !res.ok || !res.plan || res.mat === undefined) return null;
+    const negIds = (trimmable || Object.keys(tgt)).filter(id => tgt[id] < 0);
+    if (!negIds.length) return null;
+    const better = (a, b) => {
+        if (a.mat !== b.mat) return a.mat < b.mat;
+        if (a.N !== b.N) return a.N < b.N;
+        if (a.R !== b.R) return a.R > b.R;
+        return (a.finalP ?? 0) > (b.finalP ?? 0);
+    };
+    let plan = res.plan.map(s => ({ ...s }));
+    let target = { ...tgt };
+    let cur = res;
+    let finalEv = null;
+    for (let round = 0; round < 512; round++) {
+        let move = null;
+        for (const id of negIds) {
+            if (!(target[id] < 0)) continue;
+            for (let i = 0; i < plan.length; i++) {
+                const v = plan[i][id];
+                if (v === undefined || v === 0) continue;
+                const nv = v - Math.sign(v);                       // 往 0 方向少 1 点
+                const cand = plan.map(s => ({ ...s }));
+                if (nv === 0) delete cand[i][id]; else cand[i][id] = nv;
+                const steps = Object.keys(cand[i]).length ? cand : cand.filter((_, j) => j !== i);   // 空步直接删
+                const t2 = { ...target, [id]: target[id] - (v - nv) };
+                if (t2[id] === 0) delete t2[id];
+                const ev = simulate(steps, cfg, t2);
+                if (!ev.ok || ev.R < needR) continue;
+                if (!better(ev, cur)) continue;
+                if (!move || better(ev, move.ev)) move = { steps, t2, ev };
+            }
+        }
+        if (!move) break;
+        plan = move.steps; target = move.t2; cur = move.ev; finalEv = move.ev;
+    }
+    if (!finalEv) return null;
+    // ⚠ 只报「自动补的」那几条（`negIds`）—— 玩家手动指定的负属性不算"新增"
+    const negatives = {};
+    for (const id of negIds) if (target[id] < 0) negatives[id] = target[id];
+    return { res: { ...res, ...finalEv, plan, trace: finalEv.trace }, target, negatives };
 }
 
 /**
