@@ -58,9 +58,10 @@ function copyButton(text, label) {
  * @param {Object} p.negatives   这套方案的负属性（内部值）
  * @param {number} [p.rank]
  * @param {boolean} [p.isBest]
+ * @param {boolean} [p.expanded] 步骤区是否默认展开（不给就按 isBest 走）
  * @param {Object} p.ctx         { cond: {equipmentLabel, P0, basePotential} }
  */
-function planCard({ res, negatives, rank, isBest, ctx }) {
+function planCard({ res, negatives, rank, isBest, expanded, ctx }) {
     const card = make('div', isBest ? 'calc-card is-best' : 'calc-card');
 
     const head = make('div', 'calc-card-head');
@@ -98,9 +99,10 @@ function planCard({ res, negatives, rank, isBest, ctx }) {
     }
     card.appendChild(negLine);
 
-    const plan = planBlock(res, !!isBest);
+    const startOpen = expanded === undefined ? !!isBest : !!expanded;
+    const plan = planBlock(res, startOpen);
     const actions = make('div', 'calc-card-actions');
-    const toggle = make('button', 'calc-mini-btn', isBest ? '收起步骤' : '查看步骤');
+    const toggle = make('button', 'calc-mini-btn', startOpen ? '收起步骤' : '查看步骤');
     toggle.type = 'button';
     toggle.addEventListener('click', () => {
         const hidden = plan.classList.toggle('is-hidden');
@@ -195,19 +197,35 @@ export function renderScene2Result(result, ctx) {
         frag.appendChild(renderText((result && result.note) || '未找到答案', true));
         return frag;
     }
+    const bound = result.upperBound ?? ctx.p0Max ?? 200;
     const summary = make('div', 'calc-result-summary');
-    summary.appendChild(make('div', 'calc-result-big', `最小初始潜力 ${result.minP0}`));
-    summary.appendChild(make('p', 'calc-result-note',
-        `初始潜力 ${result.minP0} 即可达到 100% 稳附（${result.res.N} 步）；搜索上界 ${ctx.p0Max ?? 200}。`));
+    // 到手的结果分两种（用户 2026-12-18）：
+    //   · stable !== false → 找到了「100% 稳附」的最小初始潜力（minP0）
+    //   · stable === false → 上限之内到不了 100%，但上限处**有可行解**（单条成功率 > 0）：
+    //       照样把上限处这套最佳方案贴出来，并写清楚"不能稳附"
+    const notStable = result.stable === false;
+    const atP0 = notStable ? bound : result.minP0;
+    if (notStable) {
+        summary.appendChild(make('div', 'calc-result-big is-warn', `初始潜力 ${bound} 内无法达到 100% 稳附`));
+        summary.appendChild(make('p', 'calc-result-note',
+            `上限 ${bound} 处的最佳方案：单条成功率 ${rateText(result.res.R)}（${result.res.N} 步），可以附成，但不能保证成功；` +
+            `把「潜力搜索上限」调大再算，或适当下调目标属性。`));
+    } else {
+        summary.appendChild(make('div', 'calc-result-big', `最小初始潜力 ${result.minP0}`));
+        summary.appendChild(make('p', 'calc-result-note',
+            `初始潜力 ${result.minP0} 即可达到 100% 稳附（${result.res.N} 步）；搜索上界 ${bound}。`));
+    }
     frag.appendChild(summary);
 
     frag.appendChild(planCard({
         res: result.res,
         negatives: result.negatives,
-        isBest: true,
+        // 不能稳附时它只是"上限处的最佳方案"，不算「最优」⇒ 不打「最优」徽章，但步骤照样默认展开
+        isBest: !notStable,
+        expanded: true,
         ctx: {
             ...ctx,
-            cond: { ...ctx.cond, P0: result.minP0 },
+            cond: { ...ctx.cond, P0: atP0 },
         },
     }));
     return frag;

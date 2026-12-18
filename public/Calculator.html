@@ -55,6 +55,13 @@
                         <input class="calc-input" type="number" id="calcP0" value="100" min="1" max="255" step="1"
                             inputmode="numeric">
                     </label>
+                    <!-- 场景② 才显示：反推最小初始潜力时「一路搜到多大」（用户 2026-12-18：上限要能自己改，默认 200） -->
+                    <label class="calc-field is-hidden" id="calcP0MaxField"
+                        title="② 求最小初始潜力时搜索的初始潜力上限（1 ~ 255，默认 200）">
+                        <span class="calc-field-label">潜力搜索上限</span>
+                        <input class="calc-input" type="number" id="calcP0Max" value="200" min="1" max="255" step="1"
+                            inputmode="numeric">
+                    </label>
                     <!-- ⚠「基础装备潜力」「词条上限」已搬进右上角的「角色设定」弹窗（用户 2026-12-17：
                          这两个需要调整的情况较少，平时不必占版面）—— 输入框由 calculator/materialConditions.js
                          建在弹窗里，id 不变（`calcBasePotential` / `calcMaxAttrs`），main.js 照旧按 id 取 -->

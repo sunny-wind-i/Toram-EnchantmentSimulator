@@ -1,7 +1,7 @@
 /* ============================================================================
    场景2：「成功率 100% 最少需要多少初始潜力」
      · 已知：装备类型 / 玩家等级 / 基础潜力 / 正属性目标 / 若干负属性（三档同场景1）
-     · 未知：初始潜力 P₀（整数，上限 200 —— 用户 2026-12-16 定的）
+     · 未知：初始潜力 P₀（整数，**搜索上限 `opts.p0Max`，默认 200** —— 用户 2026-12-18 起可由界面配置）
      · 求：使「存在合法方案且末步单条成功率 R ≥ 100」成立的**最小 P₀**
 
    依据（notes/auto-solve-theorems.md + WORKLOG「场景2 预研」）：
@@ -18,6 +18,11 @@
      · 并行版 `minInitialPotentialAsync`：慢探针里 topK 个候选并行精算
      · **答案自检**：最后拿更大的 topK 复核 `minP₀−1` 真的做不到 100%（谓词依赖启发式，
        万一假阴性会把答案算大 —— 自检能发现并自动重搜）
+
+   **上限之内到不了 100% 怎么办（用户 2026-12-18）**：只要在 P₀ = 上限处**存在可行解**
+     （单条成功率 > 0 的方案），就把它当成结果返回 —— `ok: true` + `stable: false` +
+     `upperBound: p0Max`、`res/negatives` 就是上限处的最佳方案；`note` 里写明"不能稳附"。
+     连可行解都没有才返回 `ok: false`。
    ============================================================================ */
 import { solve, LAMBDA } from './enchantSolver.js';
 import { chooseNegatives, chooseNegativesAsync, candidateSets, DEFAULT_STRATEGIES, solveMemo } from './negStrategy.js';
@@ -54,12 +59,47 @@ export function prepare(target, cfgBase, opts) {   // ⚠ 导出：工作区的�
     return { bad: null, strategies, mkCfg, sets, cheapFalse, searchOpts };
 }
 
+/* ============================ 上限处的最佳方案（兜底） ============================ */
+/**
+ * 上限之内做不到 100% 时，求 P₀ = 上限处的**最佳方案**（只要单条成功率 > 0 就算"可行解"）。
+ * `chooseNegatives` 的目标函数在 R < 100 时第一档就是 R（`min(R, needR) = R`）⇒ 它给的 best 就是 R 最大的那套。
+ * @returns {{res:Object, negatives:Object}|null} 连可行解都没有时返回 null
+ */
+function bestAtLimitSync(target, ctx, p0Max, topK) {
+    const rr = chooseNegatives(target, ctx.mkCfg(p0Max), ctx.searchOpts(topK, false));
+    const out = rr.ok && rr.best && rr.best.res && rr.best.res.R > 0
+        ? { res: rr.best.res, negatives: rr.best.negatives, solved: rr.solved ?? 0 }
+        : null;
+    return out;
+}
+async function bestAtLimitAsync(target, ctx, p0Max, topK, tick) {
+    const rr = await chooseNegativesAsync(target, ctx.mkCfg(p0Max), { ...ctx.searchOpts(topK, false), yieldFn: tick });
+    return rr.ok && rr.best && rr.best.res && rr.best.res.R > 0
+        ? { res: rr.best.res, negatives: rr.best.negatives, solved: rr.solved ?? 0 }
+        : null;
+}
+
+/** 「到不了 100%」的两个返回：有可行解 → ok:true + stable:false；连可行解都没有 → ok:false */
+function notStableResult({ target, p0Max, best, probes }) {
+    return {
+        ok: true, stable: false, upperBound: p0Max, minP0: null,
+        negatives: best.negatives, target: { ...target, ...best.negatives },
+        res: best.res, probes, verified: false,
+        note: `初始潜力 ≤ ${p0Max} 内无法达到 100% 稳附；上限 ${p0Max} 处的最佳方案单条成功率 ${best.res.R}%（${best.res.N} 步）（已用 ${probes} 次求解）`,
+    };
+}
+function noSolutionNote(p0Max) {
+    return `初始潜力 ≤ ${p0Max} 内没有可行方案（连单条成功率 > 0 的方案也不存在）`;
+}
+
 /* ============================ 同步版 ============================ */
 export function minInitialPotential(target, cfgBase, opts = {}) {
     const { p0Max = 200, verbose = false } = opts;
     const ctx = prepare(target, cfgBase, opts);
     if (ctx.bad) return { ok: false, note: `给定目标不合法：${ctx.bad}` };
     let probes = 0;
+    // 上限那一探（真跑了 chooseNegatives）顺手记下最佳方案：到不了 100% 时直接拿它当兜底结果，不用再算一遍
+    let limitBest = null;
 
     const trySet = (p0, neg) => {
         const r = solveMemo({ ...target, ...neg }, ctx.mkCfg(p0), { requireR: 100 });
@@ -76,6 +116,9 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
             const r = chooseNegatives(target, ctx.mkCfg(p0), ctx.searchOpts(tk));
             probes += r.solved ?? 0;
             if (verbose) console.log(`    P₀=${p0}: chooseNegatives${r.ok ? ' → ' + r.best.res.R + '%' : ' 无解'}`);
+            if (p0 === p0Max && !limitBest && r.ok && r.best && r.best.res && r.best.res.R > 0) {
+                limitBest = { res: r.best.res, negatives: r.best.negatives, solved: 0 };
+            }
             if (r.ok && r.best.res.R >= 100) { goodNeg = r.best.negatives; return true; }
             return false;
         };
@@ -91,7 +134,13 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
     };
 
     let r = search(opts.topK ?? 8, p0Max);
-    if (!r.ok) return { ok: false, probes, note: `P₀ ≤ ${p0Max} 内不存在单条成功率 ≥ 100% 的方案（已用 ${probes} 次求解）` };
+    if (!r.ok) {
+        // 上限之内到不了 100%：退一步找上限处的**可行解**（单条成功率 > 0）—— 有就照样作为结果返回
+        const best = limitBest || bestAtLimitSync(target, ctx, p0Max, opts.topK ?? 8);
+        if (!best) return { ok: false, probes, note: noSolutionNote(p0Max) };
+        probes += best.solved || 0;
+        return notStableResult({ target, p0Max, best, probes });
+    }
 
     // **答案自检**：用更大的 topK（不早退）复核 minP₀−1 是否真的做不到 100%
     let verified = r.minP0 === 1;      // P₀=1 时不可能更小，天然已验证
@@ -118,7 +167,8 @@ export function minInitialPotential(target, cfgBase, opts = {}) {
     if (!res && r.goodNeg !== null) res = trySet(r.minP0, r.goodNeg);
     if (!res) return { ok: false, probes, note: `在 P₀=${r.minP0} 上求解失败` };
     return {
-        ok: true, minP0: r.minP0, negatives, target: { ...target, ...negatives }, res, probes, verified,
+        ok: true, stable: true, upperBound: p0Max,
+        minP0: r.minP0, negatives, target: { ...target, ...negatives }, res, probes, verified,
         note: `最小 P₀ = ${r.minP0}（上界 ${p0Max}，用了 ${probes} 次求解${verified ? '' : '，⚠ 自检未通过'}）`,
     };
 }
@@ -143,6 +193,8 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     const onProgress = opts.onProgress || (() => {});
     const onLog = opts.onLog || (() => {});
     let probes = 0;
+    // 上限那一探（真跑了 chooseNegativesAsync）顺手记下的最佳方案 → 到不了 100% 时当兜底结果
+    let limitBest = null;
 
     // ── 进度条的口径（用户 2026-12-16：只报「试哪个 P₀」太干，进度条也几乎不动） ──
     //   探针数是可以估的：上界试探 1 次 + P₀=1 试探 1 次 + 二分 ≈ ⌈log₂(p0Max)⌉ 次 + 自检 1 次
@@ -196,6 +248,10 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
             });
             probes += r.solved ?? 0;
             const ok = r.ok && r.best.res.R >= 100;
+            // 上限那一探顺手记下最佳方案：到不了 100% 时直接拿它当兜底结果（省一次 chooseNegativesAsync）
+            if (p0 === p0Max && !limitBest && r.ok && r.best && r.best.res && r.best.res.R > 0) {
+                limitBest = { res: r.best.res, negatives: r.best.negatives, solved: 0 };
+            }
             probeNo++;
             emit(probeNo, `检验 P₀=${p0}`);
             onLog({
@@ -217,7 +273,18 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     };
 
     let r = await search(opts.topK ?? 8, p0Max);
-    if (!r.ok) return { ok: false, probes, note: `P₀ ≤ ${p0Max} 内不存在单条成功率 ≥ 100% 的方案（已用 ${probes} 次求解）` };
+    if (!r.ok) {
+        // 上限之内到不了 100%：退一步找上限处的**可行解**（单条成功率 > 0）—— 有就照样作为结果返回
+        emit(probeEstimate, `上限 P₀=${p0Max} 处找最佳可行方案`);
+        const best = limitBest || await bestAtLimitAsync(target, ctx, p0Max, opts.topK ?? 8, tick);
+        if (!best) {
+            onLog({ type: 'no-feasible', p0Max });
+            return { ok: false, probes, note: noSolutionNote(p0Max) };
+        }
+        probes += best.solved || 0;
+        onLog({ type: 'not-stable', p0Max, R: best.res.R, N: best.res.N });
+        return notStableResult({ target, p0Max, best, probes });
+    }
 
     let verified = r.minP0 === 1;
     if (opts.verify !== false && r.minP0 > 1) {
@@ -255,7 +322,8 @@ export async function minInitialPotentialAsync(target, cfgBase, opts = {}) {
     if (!res && r.goodNeg !== null) res = trySet(r.minP0, r.goodNeg);
     if (!res) return { ok: false, probes, note: `在 P₀=${r.minP0} 上求解失败` };
     return {
-        ok: true, minP0: r.minP0, negatives, target: { ...target, ...negatives }, res, probes, verified,
+        ok: true, stable: true, upperBound: p0Max,
+        minP0: r.minP0, negatives, target: { ...target, ...negatives }, res, probes, verified,
         note: `最小 P₀ = ${r.minP0}`,
     };
 }

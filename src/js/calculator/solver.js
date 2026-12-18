@@ -9,8 +9,15 @@ import { makeConfig, WEAPON, ARMOR } from '../solver/enchantModel.js';
 import { chooseNegativesAsync, clearSolveCache } from '../solver/negStrategy.js';
 import { minInitialPotentialAsync } from '../solver/scene2.js';
 
-/** 场景2 的初始潜力搜索上限（用户 2026-12-16 定的） */
+/**
+ * 场景2 初始潜力搜索上限的**默认值**（用户 2026-12-16 定 200；2026-12-18 起可在界面上改）
+ */
 export const P0_MAX = 200;
+/**
+ * 上限输入框允许的最大值：装备初始潜力在模拟器导出码里占 1 字节（上限 255），
+ * 再往上填没有实际意义；另外二分探针数只按 log₂ 长（改上限不影响复杂度量级）
+ */
+export const P0_MAX_LIMIT = 255;
 
 /** 让出主线程（一次 solve 约 0.6~1.4 s，所以界面最长卡这么久） */
 export const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));

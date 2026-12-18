@@ -18,15 +18,21 @@ import { createMaterialModal, materialDefaults, normalizeMaterial, materialSumma
 import { loadSettings, saveSettings } from './storage.js';
 import { propName, propLabel } from './format.js';
 import { PM, attrNumToActualNum, actualNumToAttrNum } from '../solver/enchantModel.js';
-import { buildBaseConfig, runScene1, runScene2, yieldToBrowser, P0_MAX } from './solver.js';
+import { buildBaseConfig, runScene1, runScene2, yieldToBrowser, P0_MAX, P0_MAX_LIMIT } from './solver.js';
 import { renderScene1Result, renderScene2Result, renderText, mountResult } from './render.js';
 
 /** 退潜策略的显示顺序（默认勾哪些由 DEFAULT_STRATEGIES 决定） */
 const STRATEGY_ORDER = ['general', 'noDoubleResist', 'physical', 'magical', 'noMpRecovery'];
 const MODE_HINT = {
     scene1: '输入正属性，自动选择负属性退潜，给出成功率最高的方案。负属性可留空、部分指定或全部指定。',
-    scene2: '输入正属性，反推达到 100% 稳附所需的最小初始潜力（搜索范围 1 ~ ' + P0_MAX + '）。',
+    // 场景② 的搜索上限可配置（用户 2026-12-18）⇒ 这句要跟着输入框里的值走，所以是函数不是字符串
+    scene2: () => `输入正属性，反推达到 100% 稳附所需的最小初始潜力（搜索范围 1 ~ ${getP0Max()}）。`,
 };
+
+/** 场景②「潜力搜索上限」：读输入框（默认 200，夹到 1 ~ P0_MAX_LIMIT） */
+function getP0Max() {
+    return readInt(el('calcP0Max'), P0_MAX, 1, P0_MAX_LIMIT);
+}
 const MAX_LEVEL = 310;
 /** 基础装备潜力上限：导出码里它占 1 字节（0~255），超过 255 存不进存档 —— 和模拟器一致 */
 const BASE_MAX = 255;
@@ -195,16 +201,26 @@ function resetRuler() {
     if (track) for (const d of [...track.querySelectorAll('.calc-ruler-dot, .calc-ruler-pin')]) track.removeChild(d);
 }
 
-/** 场景② 开跑：铺好搜索尺（数轴刻度 + 整段色带） */
-function showRuler() {
+/** 数轴刻度：上限变了刻度要跟着动（0 → 上界，均匀 5 个；上限很小时去重） */
+function rulerTicks(max) {
+    const raw = [1, Math.round(max / 4), Math.round(max / 2), Math.round((max * 3) / 4), max];
+    return [...new Set(raw.filter(v => v >= 1 && v <= max))].sort((a, b) => a - b);
+}
+
+/**
+ * 场景② 开跑：铺好搜索尺（数轴刻度 + 整段色带）
+ * @param {number} p0Max 搜索上限（用户 2026-12-18：可配置，默认 200）
+ */
+function showRuler(p0Max) {
     const box = el('calcRuler');
     if (!box) return;
-    ruler.on = true; ruler.p0Max = P0_MAX; ruler.lo = 1; ruler.hi = P0_MAX;
+    const max = (Number.isFinite(p0Max) && p0Max >= 1) ? p0Max : P0_MAX;
+    ruler.on = true; ruler.p0Max = max; ruler.lo = 1; ruler.hi = max;
     box.classList.remove('is-hidden');
     const scale = el('calcRulerScale');
     if (scale) {
         clear(scale);
-        for (const v of [1, 50, 100, 150, P0_MAX]) {
+        for (const v of rulerTicks(max)) {
             const tick = make('span', 'calc-ruler-tick', String(v));
             tick.style.left = `${rulerPct(v)}%`;
             scale.appendChild(tick);
@@ -218,6 +234,16 @@ function showRuler() {
 function finishRuler(result) {
     if (!ruler.on) return;
     const track = el('calcRulerTrack');
+    if (result && result.ok && result.stable === false) {
+        // 上限之内到不了 100%，但上限处有可行解（用户 2026-12-18）：不钉答案钉，把上限那个点标红并写清楚
+        const bound = result.upperBound ?? ruler.p0Max;
+        ruler.lo = 1; ruler.hi = bound;
+        rulerDot(bound, false);
+        paintRuler();
+        setRulerNote(`初始潜力 ≤ ${bound} 内无法达到 100% 稳附`
+            + (result.res ? `；上限 ${bound} 处最佳方案单条成功率 ${result.res.R}%（${result.res.N} 步）` : ''));
+        return;
+    }
     if (result && result.ok) {
         ruler.lo = result.minP0; ruler.hi = result.minP0;
         rulerDot(result.minP0, true);
@@ -303,7 +329,8 @@ function selectedStrategies() {
 
 function initModeSwitch() {
     const hint = el('calcModeHint');
-    if (hint) hint.textContent = MODE_HINT.scene1;
+    const modeHintText = (mode) => (typeof MODE_HINT[mode] === 'function' ? MODE_HINT[mode]() : MODE_HINT[mode]);
+    if (hint) hint.textContent = modeHintText(state.mode);
 
     const apply = (mode) => {
         state.mode = mode;
@@ -314,10 +341,13 @@ function initModeSwitch() {
             btn.classList.toggle('is-on', on_);
             btn.setAttribute('aria-selected', on_ ? 'true' : 'false');
         }
-        if (hint) hint.textContent = MODE_HINT[mode];
+        if (hint) hint.textContent = modeHintText(mode);
         // 场景2 里初始潜力是「未知数」，输入框和「优化策略」都没意义（那里固定按「到 100% 即可」反推）
         const p0Field = el('calcP0Field');
         if (p0Field) p0Field.classList.toggle('is-hidden', mode === 'scene2');
+        // 反过来：场景② 才显示「潜力搜索上限」（用户 2026-12-18）
+        const p0MaxField = el('calcP0MaxField');
+        if (p0MaxField) p0MaxField.classList.toggle('is-hidden', mode !== 'scene2');
         const optimizeBlock = el('calcOptimizeBlock');
         if (optimizeBlock) optimizeBlock.classList.toggle('is-hidden', mode === 'scene2');
         setStatus('', false);
@@ -325,6 +355,13 @@ function initModeSwitch() {
     on(el('calcModeScene1'), 'click', () => { apply('scene1'); persistSettings(); });
     on(el('calcModeScene2'), 'click', () => { apply('scene2'); persistSettings(); });
     apply(state.mode);
+    // 上限输入框改了 → 模式说明里那句「搜索范围 1 ~ N」跟着变；越界值夹回后写回框里
+    // （填 999 就是 255、填 0 就是 1 —— 其余输入框是按读取时夹的，只有这里顺手写回，免得用户以为生效了别的数）
+    on(el('calcP0Max'), 'change', () => {
+        const inp = el('calcP0Max');
+        if (inp) inp.value = String(getP0Max());
+        if (hint) hint.textContent = modeHintText(state.mode);
+    });
 }
 
 /* ---------------------------- 属性列表 + 选择面板 ---------------------------- */
@@ -796,6 +833,7 @@ function collectSettings() {
         playerLevel: getLevel(),
         basePotential: readInt(el('calcBasePotential'), GameDefaults.BASE_EQUIPMENT_POTENTIAL, 1, BASE_MAX),
         P0: readInt(el('calcP0'), GameDefaults.EQUIPMENT_POTENTIAL, 1, 255),
+        p0Max: getP0Max(),
         maxAttrs: getMaxAttrs(),
         // 优化策略：`optimize` 是新字段（'rate' | 'material'）；`preferMinSteps` 继续写，
         // 一是兼容老版本页面读到的数据，二是老数据里只有它（true ⇒ 素材优先线的前身）
@@ -836,6 +874,7 @@ function applySettings(saved) {
     setValue('calcPlayerLevel', saved.playerLevel);
     setValue('calcBasePotential', saved.basePotential);
     setValue('calcP0', saved.P0);
+    setValue('calcP0Max', saved.p0Max);
     setValue('calcMaxAttrs', saved.maxAttrs);
     // 优化策略：优先读新字段 `optimize`，没有就退回老的 `preferMinSteps`（v2 数据）
     applyOptimize(saved.optimize === 'material' || (!saved.optimize && !!saved.preferMinSteps));
@@ -920,10 +959,12 @@ async function run() {
         setStatus(progressText(done, total, phase), false);
     };
 
+    // 场景② 的搜索上限：用户可在「初始条件」里改（用户 2026-12-18，默认 200）
+    const p0Max = getP0Max();
     const ctx = {
         cond: input.cond,
-        p0Max: P0_MAX,
-        // 方案卡片上的「导出为…」→ 打开导出弹窗（和模拟器的导出一样：代码 / 布偶格式）
+        p0Max,
+        // 方案卡片上的「导出」→ 打开导出弹窗（和模拟器的导出一样：代码 / 布偶格式）
         onExport: (info) => { if (state.exportModal) state.exportModal.open(info); },
     };
 
@@ -959,12 +1000,13 @@ async function run() {
                 // 场景2 只反推最小初始潜力，**不按素材排序**（素材条件还是要给：结果显示/方案文本要用）
                 material: { ...input.material, materialOn: false },
             });
-            showRuler();                  // 场景② 才铺「潜力搜索尺」（数轴 + 缩窄色带 + 探针点）
+            showRuler(p0Max);             // 场景② 才铺「潜力搜索尺」（数轴 + 缩窄色带 + 探针点）
             const result = await runScene2({
                 target: input.target,
                 cfgBase,
                 strategies: input.strategies,
                 maxAttrs: input.maxAttrs,
+                p0Max,
                 yieldFn,
                 onProgress,
                 onLog: traceScene2Event,      // 二分探针、区间收窄、自检 → 一行行写进「详细过程」
@@ -972,7 +1014,9 @@ async function run() {
             mountResult(panel, body, renderScene2Result(result, ctx));
             finishRuler(result);          // 把答案钉在数轴上
             revealResult(panel);
-            setStatus(result.ok ? `计算完成（${((Date.now() - t0) / 1000).toFixed(1)} s）` : (result.note || '未找到答案'), !result.ok);
+            setStatus(result.ok
+                ? `计算完成（${((Date.now() - t0) / 1000).toFixed(1)} s）`
+                : (result.note || '未找到答案'), !result.ok);
         }
         setProgress(100);
     } catch (e) {
@@ -1025,7 +1069,7 @@ export function initializeCalculator() {
     refreshPickers();
 
     // 条件/模式/策略/优化策略一变就记下来
-    for (const id of ['calcBasePotential', 'calcP0', 'calcOptimizeRate', 'calcOptimizeMaterial']) {
+    for (const id of ['calcBasePotential', 'calcP0', 'calcP0Max', 'calcOptimizeRate', 'calcOptimizeMaterial']) {
         on(el(id), 'change', persistSettings);
     }
     const stratBox = el('calcStrategies');

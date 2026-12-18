@@ -1153,6 +1153,11 @@ body:has(> .EnchantmentCalculatorDiv) {
     color: var(--es-primary-text);
 }
 
+/* 场景② 上限内到不了 100% 时（有可行解但没法稳附）用暗黄 —— 和「找到答案」的蓝色区分开 */
+.EnchantmentCalculatorDiv .calc-result-big.is-warn {
+    color: var(--es-warn);
+}
+
 .EnchantmentCalculatorDiv .calc-result-note {
     color: var(--es-text-2);
     font-size: 13px;
