@@ -70,19 +70,32 @@
                 <p class="calc-hint calc-level-warn is-hidden" id="calcLevelWarn" role="status" aria-live="polite"></p>
             </div>
 
-            <!-- 优化策略（单选、必选。场景② 也显示：最小初始潜力本身与它无关，但摊出来的方案按它挑 —— 用户 2026-12-18） -->
+            <!-- 优化策略（单选、必选）。① 与 ② **各一套、互相独立**（用户 2026-12-18）：切换模式只显示对应那套，
+                 在其中一个模式里改，不会影响另一个 -->
             <div class="calc-block" id="calcOptimizeBlock">
                 <h2 class="calc-block-title">优化策略</h2>
                 <p class="calc-hint calc-hint-top">成功率达到 100% 后，继续按哪种目标优化方案。「素材优先」用到「初始条件」右上角的「角色设定」。</p>
                 <div class="calc-optimize" id="calcOptimize">
-                    <label class="calc-opt-item">
-                        <input type="radio" name="calcOptimize" id="calcOptimizeRate" value="rate" required checked>
-                        <span>成功率达到 100% 后仍优化成功率</span>
-                    </label>
-                    <label class="calc-opt-item">
-                        <input type="radio" name="calcOptimize" id="calcOptimizeMaterial" value="material" required>
-                        <span>成功率达到 100% 之后，改为优先优化总素材消耗量，次优化步骤数</span>
-                    </label>
+                    <div class="calc-opt-group" id="calcOptimize1" data-mode="scene1">
+                        <label class="calc-opt-item">
+                            <input type="radio" name="calcOptimize1" id="calcOptimizeRate" value="rate" required checked>
+                            <span>成功率达到 100% 后仍优化成功率</span>
+                        </label>
+                        <label class="calc-opt-item">
+                            <input type="radio" name="calcOptimize1" id="calcOptimizeMaterial" value="material" required>
+                            <span>成功率达到 100% 之后，改为优先优化总素材消耗量，次优化步骤数</span>
+                        </label>
+                    </div>
+                    <div class="calc-opt-group is-hidden" id="calcOptimize2" data-mode="scene2">
+                        <label class="calc-opt-item">
+                            <input type="radio" name="calcOptimize2" id="calcOptimize2Rate" value="rate" required checked>
+                            <span>成功率达到 100% 后仍优化成功率</span>
+                        </label>
+                        <label class="calc-opt-item">
+                            <input type="radio" name="calcOptimize2" id="calcOptimize2Material" value="material" required>
+                            <span>成功率达到 100% 之后，改为优先优化总素材消耗量，次优化步骤数</span>
+                        </label>
+                    </div>
                 </div>
             </div>
 

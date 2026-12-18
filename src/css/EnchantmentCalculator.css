@@ -316,11 +316,16 @@ body:has(> .EnchantmentCalculatorDiv) {
 }
 
 /* ---------------------------- 优化策略（单选） ---------------------------- */
+/* ⚠ 2026-12-18：① 与 ② 各一套单选（`.calc-opt-group`），切换模式时只显示对应那套（另一套 `.is-hidden`）——
+   网格排布下沉到 `.calc-opt-group`，`.calc-optimize` 只剩外边距 */
 .EnchantmentCalculatorDiv .calc-optimize {
+    margin-top: 10px;
+}
+
+.EnchantmentCalculatorDiv .calc-opt-group {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 10px;
-    margin-top: 10px;
 }
 
 .EnchantmentCalculatorDiv .calc-opt-item {

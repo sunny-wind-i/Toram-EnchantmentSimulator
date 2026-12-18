@@ -92,17 +92,27 @@ function getMaxAttrs() {
  *   · 仍优化成功率 → 线②（`requireR = Infinity`，成功率不封顶，一直往高里算）
  *   · 素材优先     → 线① + 素材：`requireR = 100`，到 100% 之后**先比总素材消耗、再比步数**
  *                    （素材条件见「素材条件」弹窗；`cfg.matOn` 一开，求解器的 key 就多一档 −素材）
+ * ⚠ 2026-12-18（用户要求）：**① 与 ② 各一套单选、互不影响** —— 两个模式各记各的，
+ *   在哪个模式里选就只影响那个模式的算法（DOM 上是两组 `name` 不同的 radio，切换模式只显示对应那组）。
  * 元素缺失时按默认值（仍优化成功率）走，不抛错。
  */
-function optimizeIsMaterial() {
-    const radio = el('calcOptimizeMaterial');
+function optimizeRadioIds(mode) {
+    return mode === 'scene2'
+        ? ['calcOptimize2Rate', 'calcOptimize2Material']
+        : ['calcOptimizeRate', 'calcOptimizeMaterial'];
+}
+
+/** 当前（或指定）模式的优化策略是否「素材优先」 */
+function optimizeIsMaterial(mode = state.mode) {
+    const radio = el(optimizeRadioIds(mode)[1]);
     return !!(radio && radio.checked);
 }
 
-/** 把优化策略的两个单选按「是否素材优先」回填（没存过 → 默认「仍优化成功率」） */
-function applyOptimize(isMaterial) {
-    const rate = el('calcOptimizeRate');
-    const mat = el('calcOptimizeMaterial');
+/** 把某个模式的优化策略两个单选按「是否素材优先」回填（没存过 → 默认「仍优化成功率」） */
+function applyOptimize(isMaterial, mode = state.mode) {
+    const [rateId, matId] = optimizeRadioIds(mode);
+    const rate = el(rateId);
+    const mat = el(matId);
     if (rate) rate.checked = !isMaterial;
     if (mat) mat.checked = !!isMaterial;
 }
@@ -370,6 +380,11 @@ function initModeSwitch() {
         if (p0MaxField) p0MaxField.classList.toggle('is-hidden', mode !== 'scene2');
         // ⚠「优化策略」在场景② **也显示**（用户 2026-12-18）：最小初始潜力本身与它无关，
         //   但摊出来的那套方案按它挑 ⇒ 和场景① 在同一 P₀、同一策略下给出的是同一套方案
+        // 两组单选各管一个模式（用户 2026-12-18）：只显示当前模式那一组
+        const g1 = el('calcOptimize1');
+        if (g1) g1.classList.toggle('is-hidden', mode !== 'scene1');
+        const g2 = el('calcOptimize2');
+        if (g2) g2.classList.toggle('is-hidden', mode !== 'scene2');
         setStatus('', false);
     };
     on(el('calcModeScene1'), 'click', () => { apply('scene1'); persistSettings(); });
@@ -859,10 +874,11 @@ function collectSettings() {
         P0: readInt(el('calcP0'), GameDefaults.EQUIPMENT_POTENTIAL, 1, POTENTIAL_MAX),
         p0Max: getP0Max(),
         maxAttrs: getMaxAttrs(),
-        // 优化策略：`optimize` 是新字段（'rate' | 'material'）；`preferMinSteps` 继续写，
-        // 一是兼容老版本页面读到的数据，二是老数据里只有它（true ⇒ 素材优先线的前身）
-        optimize: optimizeIsMaterial() ? 'material' : 'rate',
-        preferMinSteps: optimizeIsMaterial(),
+        // 优化策略：`optimize` = 场景① 的（新字段，'rate' | 'material'）；`optimize2` = 场景② 的（2026-12-18 起独立）；
+        // `preferMinSteps` 继续写，一是兼容老版本页面读到的数据，二是老数据里只有它（true ⇒ 素材优先线的前身）
+        optimize: optimizeIsMaterial('scene1') ? 'material' : 'rate',
+        optimize2: optimizeIsMaterial('scene2') ? 'material' : 'rate',
+        preferMinSteps: optimizeIsMaterial('scene1'),
         material: normalizeMaterial(state.material),
         strategies: selectedStrategies(),
         groups: state.groups.map(g => ({ name: g.name, ids: [...g.ids], enabled: !!g.enabled })),
@@ -901,7 +917,10 @@ function applySettings(saved) {
     setValue('calcP0Max', saved.p0Max);
     setValue('calcMaxAttrs', saved.maxAttrs);
     // 优化策略：优先读新字段 `optimize`，没有就退回老的 `preferMinSteps`（v2 数据）
-    applyOptimize(saved.optimize === 'material' || (!saved.optimize && !!saved.preferMinSteps));
+    const savedMaterial1 = saved.optimize === 'material' || (!saved.optimize && !!saved.preferMinSteps);
+    applyOptimize(savedMaterial1, 'scene1');
+    // 场景② 是 2026-12-18 才独立出来的字段；老存档没有 `optimize2` ⇒ 跟场景① 同值（和以前一致）
+    applyOptimize(saved.optimize2 !== undefined ? saved.optimize2 === 'material' : savedMaterial1, 'scene2');
     // 素材条件（铁砧 / 锻冶 / 理解技能 / 大师级强化技术II）
     state.material = normalizeMaterial(saved.material);
 
@@ -1093,8 +1112,9 @@ export function initializeCalculator() {
     restoreRows(el('calcNegList'), 'neg', saved && saved.neg);
     refreshPickers();
 
-    // 条件/模式/策略/优化策略一变就记下来
-    for (const id of ['calcBasePotential', 'calcP0', 'calcP0Max', 'calcOptimizeRate', 'calcOptimizeMaterial']) {
+    // 条件/模式/策略/优化策略一变就记下来（优化策略两组都挂：① 与 ② 各自独立）
+    for (const id of ['calcBasePotential', 'calcP0', 'calcP0Max',
+        'calcOptimizeRate', 'calcOptimizeMaterial', 'calcOptimize2Rate', 'calcOptimize2Material']) {
         on(el(id), 'change', persistSettings);
     }
     const stratBox = el('calcStrategies');
