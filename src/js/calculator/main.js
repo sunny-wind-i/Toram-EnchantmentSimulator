@@ -23,8 +23,10 @@ import { renderScene1Result, renderScene2Result, renderText, mountResult } from 
 
 /** 退潜策略的显示顺序（默认勾哪些由 DEFAULT_STRATEGIES 决定）
  *  ⚠ 2026-12-18：「尽量不使用备用属性」那套设定已取消（MP自回% 不再被特殊对待），
- *    改为这里一个显式开关「不退魔法自然回复%」（默认不勾） */
-const STRATEGY_ORDER = ['general', 'noDoubleResist', 'physical', 'magical', 'noMpRecovery', 'noMpRecoveryRate'];
+ *    改为这里一个显式开关「不退魔法自然回复%」（默认不勾）；
+ *    同日用户要求把「不退物理相关 / 不退魔法相关」（原物理·魔法职业策略）**挪到最后** ⇒
+ *    前面全是「不退…」系，物理/魔法那两条收尾 */
+const STRATEGY_ORDER = ['general', 'noDoubleResist', 'noMpRecovery', 'noMpRecoveryRate', 'physical', 'magical'];
 const MODE_HINT = {
     scene1: '输入正属性，自动选择负属性退潜，给出成功率最高的方案。负属性可留空、部分指定或全部指定。',
     // 场景② 的搜索上限可配置（用户 2026-12-18）⇒ 这句要跟着输入框里的值走，所以是函数不是字符串
