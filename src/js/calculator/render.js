@@ -27,25 +27,39 @@ function appendProps(parent, tokens) {
     }
 }
 
-/** 「附魔结果 + 素材消耗」摘要条（2026-12-18：放在步骤区**里面**，跟着步骤一起折叠） */
+/** 「附魔结果 + 素材消耗」摘要条（2026-12-18：放在步骤区**里面**，跟着步骤一起折叠）
+ *  ⚠ 2026-12-18 第二版（用户：手机上还是难看）——**正负属性分成两行**，一眼分清"我得到什么 / 我退什么"；
+ *  负属性改成浅红底小块（不再用红字 + 虚线下划线，那看着像链接）。 */
 function summaryBlock(res, ctx) {
     const sum = buildResultSummary(res, ctx && ctx.cond ? ctx.cond.material : null);
     const wrap = make('div', 'calc-plan-summary');
 
+    const pos = sum.attrs.filter(a => a.sign >= 0);
+    const neg = sum.attrs.filter(a => a.sign < 0);
+
     const row1 = make('div', 'calc-sum-row');
     row1.appendChild(make('span', 'calc-sum-label', '附魔结果'));
     const body1 = make('span', 'calc-sum-body');
-    appendProps(body1, sum.attrs);
+    if (pos.length) {
+        const line = make('span', 'calc-sum-line');
+        appendProps(line, pos);
+        body1.appendChild(line);
+    }
+    if (neg.length) {
+        const line = make('span', 'calc-sum-line');
+        appendProps(line, neg);
+        body1.appendChild(line);
+    }
     row1.appendChild(body1);
     wrap.appendChild(row1);
 
     if (sum.materials.length) {
-        const row2 = make('div', 'calc-sum-row');
+        const row2 = make('div', 'calc-sum-row is-mat');
         row2.appendChild(make('span', 'calc-sum-label', '素材消耗'));
         const body2 = make('span', 'calc-sum-body');
         for (const m of sum.materials) body2.appendChild(make('span', 'calc-mat', `${m.name} ${m.value}`));
+        body2.appendChild(make('span', 'calc-sum-total', `合计 ${sum.total}`));
         row2.appendChild(body2);
-        row2.appendChild(make('span', 'calc-sum-total', `合计 ${sum.total}`));
         wrap.appendChild(row2);
     }
     return wrap;
@@ -54,17 +68,18 @@ function summaryBlock(res, ctx) {
 /**
  * 步骤区：**不用表格**，一行一步（用户 2026-12-16 定的形态），但把「一行 = 一个纯文本」换成
  * **结构化行**（2026-12-18）—— `<pre>` 里做不了任何行级样式：
- *   · 步号 / 内容 / 剩余潜力（右对齐成一列）
- *   · 负属性（退潜）红字 + 虚线下划线
- *   · 「分次附」行：浅底 + 左侧色条 + 徽章
- *   · 顶部「附魔结果 / 素材消耗」摘要（跟步骤一起折叠，所以不占额外版面）
+ *   · 步号 / 内容 / 剩余潜力（桌面上右对齐成一列；手机上收进文字流，省掉一列宽度）
+ *   · 负属性（退潜）浅红底小块
+ *   · 「分次附」行：淡蓝底 + 小徽章
+ *   · 顶部「附魔结果（正 / 负两行）+ 素材消耗」摘要（跟步骤一起折叠，所以不占额外版面）
+ *   · 整个步骤区 `user-select: none`（要复制走「复制公式」）
  * 步骤文本本身（复制公式 / 导出）仍走 `buildStepsText()` / `buildFormulaText()`，一字未改。
  */
 function planBlock(res, expanded, ctx) {
     // 最优的那套方案默认把步骤摊开（用户 2026-12-16）；其余候选默认收起
     const box = make('div', expanded ? 'calc-plan-block' : 'calc-plan-block is-hidden');
+    box.appendChild(summaryBlock(res, ctx));
     const panel = make('div', 'calc-plan-box');
-    panel.appendChild(summaryBlock(res, ctx));
     const { rows } = buildStepLines(res);
     const list = make('ol', 'calc-plan-text calc-plan');
     for (const row of rows) {
@@ -72,7 +87,7 @@ function planBlock(res, expanded, ctx) {
         li.appendChild(make('span', 'calc-step-no', String(row.no)));
         const body = make('span', 'calc-step-body');
         if (row.kind === 'repeat') {
-            body.appendChild(make('span', 'calc-step-badge', `分次附 ×${row.times}`));
+            body.appendChild(make('span', 'calc-step-badge', `×${row.times}`));
             body.appendChild(make('span', 'calc-step-act', '每次附'));
             appendProps(body, row.per);
             body.appendChild(make('span', 'calc-step-act', '直到'));
