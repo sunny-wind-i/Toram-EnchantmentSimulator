@@ -1303,13 +1303,14 @@ body:has(> .EnchantmentCalculatorDiv) {
 .EnchantmentCalculatorDiv .calc-card-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
     margin-top: 10px;
 }
 
+/* 「收起步骤 / 复制公式 / 导出」这三个按钮（用户 2026-12-18：稍微改小一点点） */
 .EnchantmentCalculatorDiv .calc-mini-btn {
-    padding: 9px 16px;
-    font-size: 13px;
+    padding: 6px 12px;
+    font-size: 12.5px;
     font-family: inherit;
     font-weight: 600;
     color: var(--es-primary-text);
@@ -1317,7 +1318,7 @@ body:has(> .EnchantmentCalculatorDiv) {
     border: 1px solid var(--es-primary-border);
     border-radius: var(--es-radius);
     cursor: pointer;
-    min-height: 44px;
+    min-height: 36px;
     transition: background-color .15s ease;
 }
 
