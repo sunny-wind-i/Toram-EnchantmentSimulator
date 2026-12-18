@@ -60,16 +60,33 @@ function stepKey(step) {
  * 把方案展开成「附魔公式」的步骤行（`1. 附 力量+7｜暴伤+7%｜1pt`），
  * 连续相同的步骤**聚合成「分次附」**（与模拟器结果区的 `updateResultDisplay` 同一套写法），
  * 顺手把累计值和属性出现顺序带出来给顶部总览用
+ *
+ * ⚠ 2026-12-18：除了**字符串**（`stepLines`，复制公式/导出/解析都用它），另外给一份
+ * **结构化行**（`rows`）给结果区渲染 —— 界面要靠它做「步号 / 正负属性分色 / 分次附徽章 / pt 右对齐」。
+ * 两者的内容是同一份数据、同一个循环产出的 ⇒ **字符串逐字不变**（`buildStepsText` 与
+ * `buildFormulaText` 的输出与改造前完全一致，27 项公式往返校验照旧）。
+ *
+ * `rows[i]` 形状：
+ * ```
+ * { no: 1,                       // 显示行号（与字符串里的 `1.` 一致）
+ *   kind: 'attach' | 'repeat',
+ *   items: [{ id, sign, text }], // attach 行：这一步做完之后的累计值（sign: +1/-1/0，0 = 属性觉醒那种无数值的）
+ *   per:   [{ id, sign, text }], // repeat 行：每次附的增量
+ *   cumItems: [{ id, sign, text }], // repeat 行：做完之后的累计值
+ *   times: 10,                   // repeat 行：重复次数
+ *   pt: 369 | null }             // 该行结束后的剩余潜力
+ * ```
  * @param {Object} res solve/simulate 的返回（含 plan + trace）
- * @returns {{stepLines:string[], cum:Object, order:string[]}}
+ * @returns {{stepLines:string[], rows:Array, cum:Object, order:string[]}}
  */
-function buildStepLines(res) {
+export function buildStepLines(res) {
     const plan = (res && res.plan) || [];
     const trace = (res && res.trace) || [];
 
     const cum = {};            // 内部值的累计（= 该属性此刻的值）
     const order = [];          // 属性出现顺序（顶部总览按这个排）
     const stepLines = [];
+    const rows = [];
 
     /** 把一步的增量累进 cum，并登记属性顺序 */
     const collect = (step) => {
@@ -80,6 +97,12 @@ function buildStepLines(res) {
             if (PM[id].enchantType.toString() !== ELEMENT_ADDITION) cum[id] = (cum[id] || 0) + d;
         }
     };
+    /** 结构化 token：文字与 `propText` 一致，sign 取自「显示出来的那个内部值」 */
+    const token = (id, internal) => ({
+        id,
+        sign: PM[id].enchantType.toString() === ELEMENT_ADDITION ? 0 : Math.sign(internal),
+        text: propText(id, internal),
+    });
 
     let i = 0;
     while (i < plan.length) {
@@ -91,24 +114,30 @@ function buildStepLines(res) {
         const ids = Object.keys(step).filter(id => step[id] && PM[id]);
         if (!ids.length) { i = j; continue; }
 
+        const no = stepLines.length + 1;
         if (repeat > 1) {
             // 连续相同的步骤 → 「N. 分次附、每次附{一步的变化}、直到{做完后的累计}｜NNpt」
             const perParts = ids.map(id => propText(id, step[id]));
+            const per = ids.map(id => token(id, step[id]));
             for (let k = i; k < j; k++) collect(plan[k]);
             const finalParts = ids.map(id => propText(id, cum[id] || 0));
+            const cumItems = ids.map(id => token(id, cum[id] || 0));
             const post = trace[j - 1] ? trace[j - 1].post : null;
             const pt = Number.isFinite(post) ? `｜${post}pt` : '';
-            stepLines.push(`${stepLines.length + 1}. 分次附、每次附${perParts.join('、')}、直到${finalParts.join('、')}${pt}`);
+            stepLines.push(`${no}. 分次附、每次附${perParts.join('、')}、直到${finalParts.join('、')}${pt}`);
+            rows.push({ no, kind: 'repeat', per, cumItems, times: repeat, pt: Number.isFinite(post) ? post : null });
         } else {
             collect(step);
             const parts = ids.map(id => propText(id, cum[id] || 0));
+            const items = ids.map(id => token(id, cum[id] || 0));
             const post = trace[i] ? trace[i].post : null;
             const pt = Number.isFinite(post) ? `｜${post}pt` : '';
-            stepLines.push(`${stepLines.length + 1}. 附 ${parts.join('｜')}${pt}`);
+            stepLines.push(`${no}. 附 ${parts.join('｜')}${pt}`);
+            rows.push({ no, kind: 'attach', items, pt: Number.isFinite(post) ? post : null });
         }
         i = j;
     }
-    return { stepLines, cum, order };
+    return { stepLines, rows, cum, order };
 }
 
 /** 只要「附魔公式」的步骤部分（结果卡片上点「查看步骤」贴出来的就是这段） */

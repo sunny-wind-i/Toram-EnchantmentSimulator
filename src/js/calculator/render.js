@@ -10,7 +10,7 @@ import { make, clear } from './dom.js';
 import {
     rateText, expectedText, negativesList,
 } from './format.js';
-import { buildFormulaText, buildStepsText, materialOf } from './formula.js';
+import { buildFormulaText, buildStepLines, materialOf } from './formula.js';
 import { copyTextToClipboard } from '../ui/dom.js';
 
 /** 一段纯文字结果（错误 / 无解 / 提示） */
@@ -20,15 +20,45 @@ export function renderText(text, isError) {
     return frag;
 }
 
+/** 一行里的一串属性 token（负属性要染色，所以按 `sign` 加 `is-neg`） */
+function appendProps(parent, tokens) {
+    for (const t of tokens || []) {
+        parent.appendChild(make('span', t.sign < 0 ? 'calc-prop is-neg' : 'calc-prop', t.text));
+    }
+}
+
 /**
- * 步骤区：**不用表格**，直接把「附魔公式」的步骤部分贴出来（用户 2026-12-16）
- * —— 一行一步、和复制出来的方案文本长得一模一样，还能直接选中抄走。
+ * 步骤区：**不用表格**，一行一步（用户 2026-12-16 定的形态），但把「一行 = 一个纯文本」换成
+ * **结构化行**（2026-12-18）—— `<pre>` 里做不了任何行级样式：
+ *   · 步号 / 内容 / 剩余潜力（右对齐成一列）
+ *   · 负属性（退潜）红字 + 虚线下划线
+ *   · 「分次附」行：浅底 + 左侧色条 + 徽章
+ * 步骤文本本身（复制公式 / 导出）仍走 `buildStepsText()` / `buildFormulaText()`，一字未改。
  */
 function planBlock(res, expanded) {
     // 最优的那套方案默认把步骤摊开（用户 2026-12-16）；其余候选默认收起
     const box = make('div', expanded ? 'calc-plan-block' : 'calc-plan-block is-hidden');
-    const steps = make('pre', 'calc-plan-text', buildStepsText(res));
-    box.appendChild(steps);
+    const { rows } = buildStepLines(res);
+    const list = make('ol', 'calc-plan-text calc-plan');
+    for (const row of rows) {
+        const li = make('li', row.kind === 'repeat' ? 'calc-step is-repeat' : 'calc-step');
+        li.appendChild(make('span', 'calc-step-no', String(row.no)));
+        const body = make('span', 'calc-step-body');
+        if (row.kind === 'repeat') {
+            body.appendChild(make('span', 'calc-step-badge', `分次附 ×${row.times}`));
+            body.appendChild(make('span', 'calc-step-act', '每次附'));
+            appendProps(body, row.per);
+            body.appendChild(make('span', 'calc-step-act', '直到'));
+            appendProps(body, row.cumItems);
+        } else {
+            body.appendChild(make('span', 'calc-step-act', '附'));
+            appendProps(body, row.items);
+        }
+        li.appendChild(body);
+        li.appendChild(make('span', 'calc-step-pt', row.pt === null ? '' : `${row.pt}pt`));
+        list.appendChild(li);
+    }
+    box.appendChild(list);
 
     const R = (res && Number.isFinite(res.R)) ? res.R : null;
     box.appendChild(make('p',

@@ -1320,28 +1320,99 @@ body:has(> .EnchantmentCalculatorDiv) {
     background-color: #e3effc;
 }
 
-/* 步骤区：直接贴「附魔公式」的步骤文本（不用表格） */
+/* 步骤区：一行一步（仍然不是表格）—— 2026-12-18 起从「一整块 <pre> 文本」换成**结构化行**
+   （`<ol class="calc-plan-text calc-plan">` + 每步一个 `<li class="calc-step">`）：
+     · 步号 ｜ 内容 ｜ 剩余潜力（右对齐成一列，扫读时数字对齐）
+     · 负属性（退潜）红字 + 虚线下划线（不只靠颜色区分）
+     · 「分次附」行：浅底 + 左侧主色条 + 徽章
+   ⚠ 类名 `calc-plan-text` 保留在容器上（探针/样式照旧能定位到这块区域）。
+   ⚠ 复制公式 / 导出 / 导入解析走的仍是字符串（`buildStepsText` / `buildFormulaText`），与这里无关。 */
 .EnchantmentCalculatorDiv .calc-plan-block {
     margin-top: 12px;
 }
 
 .EnchantmentCalculatorDiv .calc-plan-text {
     margin: 0;
-    padding: 10px 12px;
-    font-family: var(--es-font-mono);
+    padding: 8px 12px;
+    list-style: none;
+    font-family: var(--es-font);
     font-size: 14px;
-    line-height: 1.7;
+    line-height: 1.5;
     color: var(--es-text);
     background-color: var(--es-surface-2);
     border: 1px solid var(--es-border);
     border-radius: var(--es-radius);
-    /* ⚠ 2026-12-17 用户要求：**长行直接换行**（原来 `pre` + 横向滚动，手机上看一长行得左右拖）。
-       一行步骤里属性多的时候（比如 8 条属性）会自动折到下一行，手机上更省事。 */
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    overflow-x: visible;
-    tab-size: 2;
+}
+
+.EnchantmentCalculatorDiv .calc-step {
+    display: grid;
+    grid-template-columns: 2em minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: baseline;
+    padding: 3px 0;
+}
+
+/* 步骤之间：一条淡虚线（比交替底色干净，淡蓝底上斑马纹容易脏） */
+.EnchantmentCalculatorDiv .calc-step + .calc-step {
+    border-top: 1px dashed var(--es-border);
+}
+
+.EnchantmentCalculatorDiv .calc-step-no {
+    color: var(--es-text-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.EnchantmentCalculatorDiv .calc-step-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    min-width: 0;
+}
+
+.EnchantmentCalculatorDiv .calc-step-act {
+    color: var(--es-text-2);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.EnchantmentCalculatorDiv .calc-prop {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* 负属性（退潜＝玩家主动退的属性）：红字 + 虚线下划线，沿用结果卡「新增负属性」红 tag 的语义 */
+.EnchantmentCalculatorDiv .calc-prop.is-neg {
+    color: var(--es-danger);
+    border-bottom: 1px dotted var(--es-danger-border);
+}
+
+.EnchantmentCalculatorDiv .calc-step-pt {
+    color: var(--es-text-3);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* 「分次附」行：浅底 + 左侧 2px 主色条 + 徽章 */
+.EnchantmentCalculatorDiv .calc-step.is-repeat {
+    margin: 2px -6px;
+    padding: 3px 6px;
+    background-color: var(--es-primary-soft);
+    border-radius: var(--es-radius-sm);
+    box-shadow: inset 2px 0 0 var(--es-primary-border);
+}
+
+.EnchantmentCalculatorDiv .calc-step-badge {
+    color: #fff;
+    background-color: var(--es-primary);
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
 }
 
 /* 下面那行「单条成功率 xxx」 */
@@ -1360,8 +1431,29 @@ body:has(> .EnchantmentCalculatorDiv) {
 @media (max-width: 480px) {
     .EnchantmentCalculatorDiv .calc-plan-text {
         font-size: 13px;
-        line-height: 1.65;
-        padding: 9px 10px;
+        line-height: 1.45;
+        padding: 7px 9px;
+    }
+
+    /* 手机：步号列更窄、间距更紧（属性 token 允许折行，`min-width: 0` 兜底） */
+    .EnchantmentCalculatorDiv .calc-step {
+        grid-template-columns: 1.5em minmax(0, 1fr) auto;
+        gap: 5px;
+        padding: 3px 0;
+    }
+
+    .EnchantmentCalculatorDiv .calc-step-body {
+        gap: 1px 5px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-step.is-repeat {
+        margin: 2px -4px;
+        padding: 3px 4px;
+    }
+
+    .EnchantmentCalculatorDiv .calc-step-badge {
+        font-size: 11px;
+        padding: 1px 6px;
     }
 }
 
